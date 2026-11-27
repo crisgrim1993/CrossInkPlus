@@ -32,6 +32,7 @@
 #include "util/DictionaryActivityUtils.h"
 #include "util/IpaUtils.h"
 #include "util/LookupHistory.h"
+#include "util/MyWords.h"
 #include "util/TextPool.h"
 
 namespace {
@@ -346,6 +347,7 @@ static EpdFontFamily::Style styleForSpan(const StyledSpan& span) {
 
 void DictionaryDefinitionActivity::onEnter() {
   Activity::onEnter();
+  savedToMyWords_ = MyWords::contains(headword);
   const DictionaryFontActivation activation =
       sdFontSystem.activateDictionaryFont(renderer, dictionaryFontFamilyName_, dictionaryFontPointSize_);
   definitionFontId_ = activation.fontId;
@@ -1418,6 +1420,17 @@ void DictionaryDefinitionActivity::loop() {
     return;
   }
 
+  // Right: save the headword to My Words. A second press does nothing; the
+  // hint already shows it is saved. Deleting happens on the My Words screen.
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right) && !headword.empty()) {
+    if (!savedToMyWords_) {
+      savedToMyWords_ = MyWords::add(headword);
+      if (!savedToMyWords_) LOG_ERR("DICT", "Could not save '%s' to My Words", headword.c_str());
+      requestUpdate();
+    }
+    return;
+  }
+
 #if CROSSINK_APP_CAP_TOUCH
   if (showLookupButton && mappedInput.hasTouch() && mappedInput.wasLeftEdgeGesture()) {
     setResult(ActivityResult{});
@@ -1780,7 +1793,8 @@ void DictionaryDefinitionActivity::render(RenderLock&&) {
   // Button hints
   const char* btn2 = inlineFailureFeedback ? tr(STR_DONE) : (showLookupButton ? tr(STR_LOOKUP_SHORT) : "");
   const char* btn3 = showLookupButton ? tr(STR_DICT_SWITCH) : "";
-  const char* btn4 = nullptr;
+  const char* btn4 =
+      inlineFailureFeedback ? nullptr : (savedToMyWords_ ? tr(STR_MY_WORDS_SAVED) : tr(STR_MY_WORDS_ADD));
   const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), btn2, btn3, btn4);
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   wordSelectHintsVisible_ = false;

@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Added
+
+- Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ My Words`) to save the word with the book title and date. Open `My Words` from the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
+
 ## [v2.0.0] - 2026-11-24
 
 ### Added

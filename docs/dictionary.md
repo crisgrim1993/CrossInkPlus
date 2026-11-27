@@ -190,6 +190,21 @@ The history screen shows the 50 most recent entries. You can go back through up 
 
 ---
 
+## My Words
+
+My Words is your personal list of words learned while reading, kept across all your books.
+
+1. Look up a word. On the definition screen, press **Right** (**+ My Words**). The hint changes to **Saved**.
+2. Open the reader menu and choose **My Words** to see your list. Newest words come first, each with the book it came from and the date. The header shows how many words you have saved in total.
+3. Select a word and press **Confirm** to see its definition again.
+4. To remove a word, long-press **Confirm** on it, then press **Confirm** again to delete.
+
+Words are only added when you press **Right**, never automatically. Saving a word that is already on the list does nothing. The dictionary's headword is saved, so looking up "walked" saves "walk" if that is the entry shown.
+
+The list is stored on the SD card as `/.crosspoint/my_words.txt`, one word per line: `word`, book title and date, separated by tabs. You can download it from the File Transfer web page or open it in a spreadsheet. If the reader's clock is not set, the date is left blank. The screen shows your newest 100 words, and the total count covers the whole file.
+
+---
+
 ## IPA Phonetic Characters
 
 Dictionary definitions use the active reader font and size by default. If at least one dictionary is installed, you can set the default dictionary font and size in **Settings > Reader > Font Options**. Books inherit those defaults unless you choose a different font or size in the reader menu's **Dictionary Font** option. Choose **Use Global** there to return a book to the global dictionary font

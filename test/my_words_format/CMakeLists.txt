@@ -1,0 +1,5 @@
+add_executable(MyWordsFormatTest MyWordsFormatTest.cpp)
+target_compile_options(MyWordsFormatTest PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+target_link_options(MyWordsFormatTest PRIVATE -fsanitize=address,undefined)
+target_link_libraries(MyWordsFormatTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(MyWordsFormatTest)

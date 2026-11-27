@@ -61,6 +61,8 @@
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "LookedUpWordsActivity.h"
+#include "MyWordsActivity.h"
+#include "util/MyWords.h"
 #include "MappedInputManager.h"
 #include "NearbyBookPositionSyncActivity.h"
 #include "PageWordGeometry.h"
@@ -2579,6 +2581,7 @@ void EpubReaderActivity::onEnter() {
 
   BOOKMARKS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub");
   CLIPPINGS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub");
+  MyWords::setActiveBook(epub->getTitle());
   showOpeningFeedback();
 
   uint16_t restartPageBuildSpine = UINT16_MAX;
@@ -2714,6 +2717,7 @@ void EpubReaderActivity::onEnter() {
 }
 
 void EpubReaderActivity::onExit() {
+  MyWords::clearActiveBook();
   sdFontSystem.setContentSizeScales({512, 192});
   sdFontSystem.setSettingsPersistenceCallback(nullptr, nullptr);
   // Drop the scalable-family catalog retained during reading. The active font
@@ -4423,6 +4427,21 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
     }
     case EpubReaderMenuAction::LOOKUP: {
       openWordSelect(/*framebufferContainsPage=*/false);
+      break;
+    }
+    case EpubReaderMenuAction::MY_WORDS: {
+      pauseReadingPaceTimer("my_words");
+      const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
+      startActivityForResult(std::make_unique<MyWordsActivity>(renderer, mappedInput, epub->getCachePath(),
+                                                               bookSettings.dictionarySdFontFamilyName,
+                                                               bookSettings.dictionaryFontPointSize),
+                             [this, returnToReaderMenu](const ActivityResult&) {
+                               resumeReadingPaceTimer("my_words_return");
+                               if (returnToReaderMenu)
+                                 openReaderMenu();
+                               else
+                                 requestUpdate();
+                             });
       break;
     }
     case EpubReaderMenuAction::LOOKUP_HISTORY: {

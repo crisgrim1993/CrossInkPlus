@@ -78,6 +78,8 @@ class DictionaryDefinitionActivity final : public Activity {
   std::string cachePath;
   bool recordHistory;
   std::string historyWord;
+  // Whether `headword` is already in My Words; drives the Right-button label.
+  bool savedToMyWords_ = false;
   LookupHistory::Status historyStatus;
   // Cross-definition back-navigation stack (compact: history-index + page per
   // entry, not owned strings). pendingBack_ carries the popped entry from the
