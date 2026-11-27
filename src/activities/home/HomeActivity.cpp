@@ -64,6 +64,7 @@ enum class HomeMenuAction {
   FileTransfer,
   Settings,
   MyWords,
+  Favourites,
 };
 
 struct HomeMenuEntry {
@@ -73,10 +74,11 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  // Up to 9 entries with every optional item enabled (Continue Reading,
-  // Browse Files, Library, Plugins, Reading Stats, Bookmarks, My Words, File
-  // Transfer, Settings); one spare. Themes page the menu when it overflows.
-  static constexpr int kCapacity = 10;
+  // Up to 10 entries with every optional item enabled (Continue Reading,
+  // Browse Files, Library, Favourites, Plugins, Reading Stats, Bookmarks, My
+  // Words, File Transfer, Settings); two spare. Themes page the menu when it
+  // overflows.
+  static constexpr int kCapacity = 12;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -241,6 +243,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
                          bool hasClippings) {
   items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  items.push({tr(STR_FAVOURITES), Book, HomeMenuAction::Favourites});
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -270,6 +273,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   } else {
     items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
   }
+  items.push({tr(STR_FAVOURITES), Book, HomeMenuAction::Favourites});
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -1480,6 +1484,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::MyWords:
             onMyWordsOpen();
             break;
+          case HomeMenuAction::Favourites:
+            activityManager.goToLibrary(/*favourites=*/true);
+            break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
             break;
@@ -1726,6 +1733,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::MyWords:
         onMyWordsOpen();
+        break;
+      case HomeMenuAction::Favourites:
+        activityManager.goToLibrary(/*favourites=*/true);
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
@@ -2379,9 +2389,8 @@ void HomeActivity::onReadingStatsOpen() {
 void HomeActivity::onMyWordsOpen() {
   // No book is open on Home, so lookups use the global dictionary and font,
   // and the empty cache path keeps them out of any book's lookup history.
-  auto myWords = makeUniqueNoThrow<MyWordsActivity>(renderer, mappedInput, std::string{},
-                                                    SETTINGS.dictionarySdFontFamilyName,
-                                                    SETTINGS.dictionaryFontPointSize);
+  auto myWords = makeUniqueNoThrow<MyWordsActivity>(
+      renderer, mappedInput, std::string{}, SETTINGS.dictionarySdFontFamilyName, SETTINGS.dictionaryFontPointSize);
   if (!myWords) {
     LOG_ERR("HOME", "OOM: My Words activity (%u bytes)", static_cast<unsigned>(sizeof(MyWordsActivity)));
     requestUpdate();

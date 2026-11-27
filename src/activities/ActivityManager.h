@@ -173,7 +173,7 @@ class ActivityManager {
                     bool touchscreenRecovery = false);
   void markReleaseNotesShown() { releaseNotesShown = true; }
   void goToFileBrowser(std::string path = {});
-  void goToLibrary();
+  void goToLibrary(bool favourites = false);
   void goToBrowser();
   bool goToPlugins(bool networkBootReady = false);
   bool goToOpdsServer(uint32_t serverIndex, bool networkBootReady = false);

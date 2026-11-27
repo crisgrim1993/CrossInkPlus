@@ -95,10 +95,11 @@ int headerControlRightInset() {
 }
 }  // namespace
 
-LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+LibraryActivity::LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, const bool openFavourites)
     : Activity("Library", renderer, mappedInput),
       uiTarget(makeUiTarget(renderer)),
-      app(uiTarget, uiTarget.deviceContext()) {}
+      app(uiTarget, uiTarget.deviceContext()),
+      openFavourites(openFavourites) {}
 
 void LibraryActivity::onEnter() {
   {
@@ -125,12 +126,17 @@ void LibraryActivity::onEnter() {
     seriesScratch.reserve(128);
     genreScratch.reserve(128);
     subtitleScratch.reserve(448);
-    sort = SETTINGS.librarySortMethod <= static_cast<uint8_t>(Sort::Genre)
+    sort = SETTINGS.librarySortMethod <= static_cast<uint8_t>(Sort::Favourites)
                ? static_cast<Sort>(SETTINGS.librarySortMethod)
                : Sort::RecentlyRead;
     descending = SETTINGS.librarySortDescending != 0;
+    if (openFavourites) {
+      // Home's Favourites entry: show this view without changing the saved sort.
+      sort = Sort::Favourites;
+      descending = false;
+    }
     if (restoreSyncReturn) {
-      if (resume.tab <= static_cast<uint8_t>(Sort::Genre)) sort = static_cast<Sort>(resume.tab);
+      if (resume.tab <= static_cast<uint8_t>(Sort::Favourites)) sort = static_cast<Sort>(resume.tab);
       descending = resume.pane != 0;
       query = std::move(resume.libraryQuery);
     }

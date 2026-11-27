@@ -20,7 +20,8 @@
 
 class LibraryActivity final : public Activity {
  public:
-  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  // openFavourites starts in the Favourites view (Home's Favourites entry).
+  LibraryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, bool openFavourites = false);
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -66,6 +67,7 @@ class LibraryActivity final : public Activity {
   OptionPopup actionPopup;
   library::LibraryIndexFile index{true};  // Reuse one decoded display row across its labels, icon and group.
   Sort sort = Sort::RecentlyRead;
+  const bool openFavourites;
   bool descending = true;
   int selection = CONTROL_COUNT;
   bool showSelection = true;

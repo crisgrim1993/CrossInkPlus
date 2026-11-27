@@ -165,7 +165,8 @@ refresh after file changes or transfers.
   for **Recently Opened View**. You can also hide finished books, show series
   and genre, and filter which book formats appear.
 - **Favourites:** Hold **Confirm** on a book and choose **Add to Favourites**.
-  Sort by **Favourites** to see only those books, A to Z; **Jump to** and
+  Choose **Favourites** on the Home screen, or sort Library by **Favourites**,
+  to see only those books, A to Z; **Jump to** and
   holding **Left/Right** work there too. Choose **Remove from Favourites** to take
   a book off the list. Favourites are saved in `/.crosspoint/favourites.txt`, one
   book path per line. Renaming or moving a book on a computer removes it from

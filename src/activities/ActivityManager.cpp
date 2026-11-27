@@ -1082,8 +1082,8 @@ void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
 }
 
-void ActivityManager::goToLibrary() {
-  auto library = makeUniqueNoThrow<LibraryActivity>(renderer, mappedInput);
+void ActivityManager::goToLibrary(const bool favourites) {
+  auto library = makeUniqueNoThrow<LibraryActivity>(renderer, mappedInput, favourites);
   if (!library) {
     LOG_ERR("ACT", "Cannot allocate Library activity");
     return;
