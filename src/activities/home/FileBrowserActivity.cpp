@@ -644,6 +644,7 @@ void FileBrowserActivity::showDirectoryActionMenu(const std::string& entry, bool
                              case FileBrowserAction::ResetReaderSettings:
                              case FileBrowserAction::SendNearby:
                              case FileBrowserAction::Rename:
+                             case FileBrowserAction::ToggleFavourite:
                                return;
                            }
                          });
@@ -822,6 +823,10 @@ void FileBrowserActivity::showFileActionMenu(const std::string& entry, bool igno
             return;
           case FileBrowserAction::Rename:
             startRenameFile(fullPath, entry);
+            return;
+          case FileBrowserAction::ToggleFavourite:
+            BookActions::toggleFavourite(renderer, fullPath);
+            requestUpdate(true);
             return;
           case FileBrowserAction::SendNearby:
             activityManager.goToNearbyBookSend(fullPath, false);

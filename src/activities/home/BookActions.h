@@ -38,6 +38,11 @@ bool isBookStatsTrackingEnabled(const std::string& fullPath);
 bool toggleBookStatsTracking(const std::string& fullPath, bool& enabled);
 bool toggleBookCompleted(const std::string& fullPath, const std::string& displayName, bool& completed);
 void drawToast(const GfxRenderer& renderer, const char* msg, const char* detail = nullptr);
+
+// Books (EPUB, XTC, TXT, Markdown) can be favourites; images and folders cannot.
+bool isFavouriteCandidate(const std::string& fullPath);
+// Add or remove the book from Favourites and show a one-second toast.
+void toggleFavourite(const GfxRenderer& renderer, const std::string& fullPath);
 enum class TouchscreenToggleSource { Button, FrontlightDrawer };
 // Only drawer toggles need the Picco recovery hint and longer reading time.
 void showTouchscreenToast(const GfxRenderer& renderer, bool readerContext, TouchscreenToggleSource source);

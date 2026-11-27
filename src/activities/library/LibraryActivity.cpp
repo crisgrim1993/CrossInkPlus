@@ -38,6 +38,7 @@
 #include "components/icons/listIcons.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
+#include "util/Favourites.h"
 
 namespace fui = freeink::ui;
 
@@ -347,6 +348,7 @@ void LibraryActivity::resolveRecents() {
 library::SortOrder LibraryActivity::indexOrder() const {
   switch (sort) {
     case Sort::Title:
+    case Sort::Favourites:
       return descending ? library::SortOrder::TitleDesc : library::SortOrder::TitleAsc;
     case Sort::AuthorLast:
       return descending ? library::SortOrder::AuthorDesc : library::SortOrder::AuthorAsc;
@@ -380,13 +382,15 @@ const char* LibraryActivity::sortLabel() const {
       return tr(STR_LIBRARY_GENRE);
     case Sort::DateAdded:
       return tr(STR_LIBRARY_DATE_ADDED);
+    case Sort::Favourites:
+      return tr(STR_FAVOURITES);
   }
   return tr(STR_LIBRARY_DATE_ADDED);
 }
 
 bool LibraryActivity::hasActiveFilter() const {
   return !query.empty() || !SETTINGS.libraryShowEpub || !SETTINGS.libraryShowXtc || !SETTINGS.libraryShowTxt ||
-         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks;
+         !SETTINGS.libraryShowMarkdown || SETTINGS.libraryHideFinishedBooks || sort == Sort::Favourites;
 }
 
 int LibraryActivity::rowCount() const {
@@ -534,6 +538,18 @@ void LibraryActivity::applyFilter() {
       break;
     }
     if ((library::fileTypeFor(name) & visibleTypes) == 0) continue;
+    if (sort == Sort::Favourites) {
+      // The index already stores each book's path hash, so no path read is
+      // needed: one binary search in the favourites' hashes per book.
+      uint64_t pathHash = 0;
+      if (!index.readPathHash(record, pathHash)) {
+        LOG_ERR("LIB", "Cannot read Library book hash");
+        filterFailed = true;
+        filteredCount = 0;
+        break;
+      }
+      if (!Favourites::containsHash(pathHash)) continue;
+    }
     if (!needle.empty() && !index.readDisplayText(record, title, author)) {
       LOG_ERR("LIB", "Cannot read Library search text");
       filterFailed = true;
@@ -652,14 +668,15 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
                                       StrId::STR_LIBRARY_AUTHOR_FIRST_NAME,
                                       StrId::STR_LIBRARY_RECENTLY_OPENED,
                                       StrId::STR_LIBRARY_SERIES,
-                                      StrId::STR_LIBRARY_GENRE};
+                                      StrId::STR_LIBRARY_GENRE,
+                                      StrId::STR_FAVOURITES};
   const bool buttonOnly = !mappedInput.hasTouchHardware();
   auto onSelect = [this, buttonOnly](const int selected) {
     if (buttonOnly && selected == 0) {
       descending = !descending;
     } else {
       const int method = selected - (buttonOnly ? 1 : 0);
-      if (method < 0 || method > static_cast<int>(Sort::Genre)) return;
+      if (method < 0 || method > static_cast<int>(Sort::Favourites)) return;
       sort = static_cast<Sort>(method);
       if (!buttonOnly) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
     }
@@ -674,15 +691,16 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
   if (buttonOnly) {
     const char* options[] = {descending ? "Z-A" : "A-Z", I18N.get(choices[0]), I18N.get(choices[1]),
                              I18N.get(choices[2]),       I18N.get(choices[3]), I18N.get(choices[4]),
-                             I18N.get(choices[5]),       I18N.get(choices[6])};
-    actionPopup.show(tr(STR_LIBRARY_SORT_BY), options, 8, selectedIndex < 0 ? 0 : selectedIndex, std::move(onSelect));
+                             I18N.get(choices[5]),       I18N.get(choices[6]), I18N.get(choices[7])};
+    actionPopup.show(tr(STR_LIBRARY_SORT_BY), options, 9, selectedIndex < 0 ? 0 : selectedIndex, std::move(onSelect));
     actionPopup.setDividerAfterOption(0);
   } else {
-    actionPopup.show(StrId::STR_LIBRARY_SORT_BY, choices, 7, static_cast<int>(sort), std::move(onSelect));
+    actionPopup.show(StrId::STR_LIBRARY_SORT_BY, choices, 8, static_cast<int>(sort), std::move(onSelect));
   }
   if (index.isOpen() && index.header().formatVersion < 4)
-    actionPopup.setDisabledOptions(buttonOnly ? std::vector<bool>{false, false, false, false, false, false, true, true}
-                                              : std::vector<bool>{false, false, false, false, false, true, true});
+    actionPopup.setDisabledOptions(buttonOnly
+                                       ? std::vector<bool>{false, false, false, false, false, false, true, true, false}
+                                       : std::vector<bool>{false, false, false, false, false, true, true, false});
   requestUpdate();
 }
 
@@ -767,6 +785,7 @@ bool LibraryActivity::groupOfRow(const int row, const bool fine, std::string& ke
       }
       break;
     case Sort::Title:
+    case Sort::Favourites:
       break;
   }
   letterGroup(groupForRow(row), key, label);
@@ -870,7 +889,7 @@ void LibraryActivity::openJumpTo() {
     if (selected < 0 || selected >= static_cast<int>(jumpGroups.size())) return;
     const JumpGroup g = jumpGroups[selected];
     std::vector<JumpGroup>().swap(jumpGroups);
-    if (sort == Sort::Title || g.count <= 1) {
+    if (sort == Sort::Title || sort == Sort::Favourites || g.count <= 1) {
       selectRowAtTop(g.first);
     } else {
       openJumpToNames(g.first, g.count);  // second level: authors / series / genres
@@ -1461,7 +1480,7 @@ uint32_t LibraryActivity::groupForRow(const int row) {
   library::ClixRecord record{};
   if (!index.readRecord(ordinalForRow(row), record)) return 0;
   std::string key;
-  if (sort == Sort::Title) {
+  if (sort == Sort::Title || sort == Sort::Favourites) {
     key.assign(record.fold, record.foldLen);
   } else {
     std::string author;
@@ -2039,6 +2058,12 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                  }
                  case FileBrowserAction::RemoveFromRecents:
                    promptRemoveBook(book.path, book.title);
+                   return;
+                 case FileBrowserAction::ToggleFavourite:
+                   BookActions::toggleFavourite(renderer, book.path);
+                   // The Favourites view must drop or show the book right away.
+                   if (sort == Sort::Favourites) applyFilter();
+                   reloadAfterBookAction();
                    return;
                  case FileBrowserAction::SendNearby:
                    activityManager.goToNearbyBookSend(book.path, false);

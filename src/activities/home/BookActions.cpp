@@ -36,6 +36,7 @@
 #include "sync/SyncPending.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookMoveUtils.h"
+#include "util/Favourites.h"
 
 namespace BookActions {
 namespace {
@@ -55,6 +56,22 @@ std::string bookStatsCachePath(const std::string& path) {
 }
 
 }  // namespace
+
+bool isFavouriteCandidate(const std::string& fullPath) {
+  return FsHelpers::hasEpubExtension(fullPath) || FsHelpers::hasXtcExtension(fullPath) ||
+         FsHelpers::hasTxtExtension(fullPath) || FsHelpers::hasMarkdownExtension(fullPath);
+}
+
+void toggleFavourite(const GfxRenderer& renderer, const std::string& fullPath) {
+  const bool wasFavourite = Favourites::contains(fullPath);
+  const bool isFavourite = Favourites::toggle(fullPath);
+  if (isFavourite == wasFavourite) {
+    drawToast(renderer, tr(STR_FAVOURITES), tr(STR_FAILED_LOWER));
+  } else {
+    drawToast(renderer, isFavourite ? tr(STR_ADDED_TO_FAVOURITES) : tr(STR_REMOVED_FROM_FAVOURITES));
+  }
+  delay(1000);
+}
 
 std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std::string& fullPath,
                                                                       const bool includeRemoveFromRecents) {
@@ -84,6 +101,11 @@ std::vector<FileBrowserActionActivity::MenuItem> buildBookActionItems(const std:
     }
     items.push_back({FileBrowserAction::ToggleCompleted,
                      isBookCompleted(fullPath) ? StrId::STR_MARK_UNFINISHED : StrId::STR_MARK_FINISHED});
+  }
+  if (isFavouriteCandidate(fullPath)) {
+    items.push_back({FileBrowserAction::ToggleFavourite, Favourites::contains(fullPath)
+                                                             ? StrId::STR_REMOVE_FROM_FAVOURITES
+                                                             : StrId::STR_ADD_TO_FAVOURITES});
   }
   if (includeRemoveFromRecents) {
     items.push_back({FileBrowserAction::RemoveFromRecents, StrId::STR_REMOVE_FROM_RECENTS_ACTION});

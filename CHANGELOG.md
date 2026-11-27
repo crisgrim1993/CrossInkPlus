@@ -2,6 +2,7 @@
 
 ### Added
 
+- Mark books as favourites. Hold Confirm on a book in Library or Browse Files and choose `Add to Favourites`, then sort Library by `Favourites` to see just those books.
 - Get around large libraries faster without typing. In Library, hold Left or Right to jump to the previous or next letter, author initial, series, or genre. Choose `Jump to` in the Library menu to pick a letter, then an author, series, or genre, from a list with book counts.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ My Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 

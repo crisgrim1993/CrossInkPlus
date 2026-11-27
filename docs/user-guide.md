@@ -142,7 +142,7 @@ refresh after file changes or transfers.
 - **Find a book:** Use **Search** to filter by title or author. With **Use Book
   Metadata** off, books are shown and searched by filename instead.
 - **Sort:** Choose **Date Added**, **Title**, **Author (Last Name)**, **Author
-  (First Name)**, **Recently Opened**, **Series**, or **Genre**. You can reverse
+  (First Name)**, **Recently Opened**, **Series**, **Genre**, or **Favourites**. You can reverse
   the sort order. **Recently Opened** shows only your saved reading history,
   rather than every book on the card.
 - **Buttons:** Use **Up/Down** to select a book and **Confirm** to open it. Hold
@@ -164,6 +164,12 @@ refresh after file changes or transfers.
   book titles and authors or filenames, compact or expanded rows, and a list or cover grid
   for **Recently Opened View**. You can also hide finished books, show series
   and genre, and filter which book formats appear.
+- **Favourites:** Hold **Confirm** on a book and choose **Add to Favourites**.
+  Sort by **Favourites** to see only those books, A to Z; **Jump to** and
+  holding **Left/Right** work there too. Choose **Remove from Favourites** to take
+  a book off the list. Favourites are saved in `/.crosspoint/favourites.txt`, one
+  book path per line. Renaming or moving a book on a computer removes it from
+  Favourites, because the list matches books by their path.
 - **Book actions:** EPUB and XTC books can offer **Reading Stats** without
   opening the book, when tracking is enabled for the device and that book.
   The action menu also includes book-specific controls such as **Mark Finished**
