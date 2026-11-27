@@ -46,6 +46,13 @@ constexpr fui::ActionId ACTION_ROW = 1;
 constexpr fui::ActionId ACTION_DELETE = 3;
 constexpr fui::ActionId ACTION_CONTROL = 2;
 constexpr unsigned long LONG_PRESS_MS = 1000;
+// Holding Left/Right jumps between groups: first jump after GROUP_HOLD_MS,
+// then one more every GROUP_REPEAT_MS while the button stays down.
+constexpr unsigned long GROUP_HOLD_MS = 600;
+constexpr unsigned long GROUP_REPEAT_MS = 450;
+// Upper bound on names in one Jump To list, so a letter with very many
+// authors cannot exhaust the C3 heap; the list stops there.
+constexpr size_t MAX_JUMP_NAMES = 400;
 constexpr unsigned long ACTION_FEEDBACK_MS = 1000;
 constexpr int HEADER_CONTROL_SIZE = 44;
 constexpr int HEADER_CONTROL_GAP = 10;
@@ -680,11 +687,211 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
 }
 
 void LibraryActivity::openMenu() {
-  static constexpr StrId choices[] = {StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT, StrId::STR_LIBRARY_RESCAN};
-  actionPopup.show(StrId::STR_MENU, choices, 3, 0, [this](const int selected) {
+  // Jump To leads the menu when the sort has named groups to jump between.
+  const bool jump = canJumpToGroup() && rowCount() > 0;
+  static constexpr StrId withJump[] = {StrId::STR_LIBRARY_JUMP_TO, StrId::STR_SEARCH, StrId::STR_SETTINGS_SHORT,
+                                       StrId::STR_LIBRARY_RESCAN};
+  const StrId* choices = jump ? withJump : withJump + 1;
+  actionPopup.show(StrId::STR_MENU, choices, jump ? 4 : 3, 0, [this, jump](int selected) {
+    if (jump && selected == 0) {
+      openJumpTo();
+      return;
+    }
+    if (jump) --selected;
     if (selected == 0) openSearch();
     if (selected == 1) openSettings();
     if (selected == 2) refreshLibrary();
+  });
+  requestUpdate();
+}
+
+void LibraryActivity::latchHoldJump(const MappedInputManager::Button button, HoldJump& hold,
+                                    const LibraryInputBuffer::Type tapType, const LibraryInputBuffer::Type groupType) {
+  if (mappedInput.wasReleased(button)) {
+    // A release that ends a hold must not also open Sort or Menu.
+    if (!hold.active) queueInput(tapType);
+    hold.active = false;
+    return;
+  }
+  if (!mappedInput.isPressed(button)) {
+    hold.active = false;
+    return;
+  }
+  const unsigned long now = millis();
+  if (!hold.active && mappedInput.getHeldTime() >= GROUP_HOLD_MS) {
+    hold.active = true;
+    hold.nextAt = now + GROUP_REPEAT_MS;
+    queueInput(groupType);
+  } else if (hold.active && static_cast<long>(now - hold.nextAt) >= 0) {
+    hold.nextAt = now + GROUP_REPEAT_MS;
+    queueInput(groupType);
+  }
+}
+
+namespace {
+void letterGroup(const uint32_t initial, std::string& key, std::string& label) {
+  label.clear();
+  utf8AppendCodepoint(initial ? (initial >= 'a' && initial <= 'z' ? initial - 'a' + 'A' : initial) : '#', label);
+  key = label;
+}
+}  // namespace
+
+bool LibraryActivity::groupOfRow(const int row, const bool fine, std::string& key, std::string& label) {
+  key.clear();
+  label.clear();
+  switch (sort) {
+    case Sort::RecentlyRead:
+      return false;
+    case Sort::DateAdded: {
+      const uint16_t date = dateGroupForRow(row);
+      key.assign(1, static_cast<char>(date >> 8));
+      key.push_back(static_cast<char>(date & 0xFF));
+      return true;
+    }
+    case Sort::Series:
+    case Sort::Genre:
+      if (!metadataGroupForRow(row, label)) return false;
+      key = library::fold(label);
+      if (!fine) letterGroup(library::foldedGroupInitial(key), key, label);
+      return true;
+    case Sort::AuthorLast:
+    case Sort::AuthorFirst:
+      if (fine) {
+        library::ClixRecord record{};
+        const uint16_t ordinal = ordinalForRow(row);
+        if (ordinal == UINT16_MAX || !index.readRecord(ordinal, record) || !index.readAuthor(record, label))
+          return false;
+        if (label.empty()) label = "?";
+        key = library::fold(label);
+        return true;
+      }
+      break;
+    case Sort::Title:
+      break;
+  }
+  letterGroup(groupForRow(row), key, label);
+  return true;
+}
+
+void LibraryActivity::selectRowAtTop(const int row) {
+  recentBadgeWork.reset();
+  swipeDelete.close();
+  showSelection = true;
+  selection = CONTROL_COUNT + row;
+  if (gridEnabled()) {
+    const int page = (row / GRID_PAGE_SIZE) * GRID_PAGE_SIZE;
+    if (page != gridPageStart) {
+      loadedGridPageStart = -1;
+      nextGridCoverRow = -1;
+    }
+    gridPageStart = page;
+    loadGridProgress();
+  } else {
+    // Put the group's first book at the top of the screen, as far as the
+    // list allows near its end.
+    listNav.selected = row;
+    listNav.top = row;
+    listNav.follow(rowCount());
+    topIndex = listNav.top;
+  }
+  requestUpdate();
+}
+
+void LibraryActivity::jumpGroup(const int dir) {
+  const int count = rowCount();
+  if (count <= 0 || selection < CONTROL_COUNT) return;
+  // Series and Genre headings are names; the other sorts head by letter/date.
+  const bool fine = sort == Sort::Series || sort == Sort::Genre;
+  std::string key, other, label;
+  const int row = selection - CONTROL_COUNT;
+  if (!groupOfRow(row, fine, key, label)) return;
+  int target = row;
+  if (dir > 0) {
+    target = row + 1;
+    while (target < count && groupOfRow(target, fine, other, label) && other == key) ++target;
+    if (target >= count) return;  // already in the last group
+  } else {
+    // Like a music player's "previous": first go to the start of this group,
+    // then, if already there, to the start of the group before it.
+    int start = row;
+    while (start > 0 && groupOfRow(start - 1, fine, other, label) && other == key) --start;
+    if (start < row) {
+      target = start;
+    } else {
+      if (start == 0 || !groupOfRow(start - 1, fine, key, label)) return;
+      target = start - 1;
+      while (target > 0 && groupOfRow(target - 1, fine, other, label) && other == key) --target;
+    }
+  }
+  selectRowAtTop(target);
+}
+
+void LibraryActivity::collectGroups(const int firstRow, const int count, const bool fine, const size_t maxGroups) {
+  jumpGroups.clear();
+  std::string key, prevKey, label;
+  for (int row = firstRow; row < firstRow + count; ++row) {
+    if (!groupOfRow(row, fine, key, label)) break;
+    if (!jumpGroups.empty() && key == prevKey) {
+      ++jumpGroups.back().count;
+      continue;
+    }
+    if (jumpGroups.size() >= maxGroups) break;
+    jumpGroups.push_back({label, static_cast<uint16_t>(row), 1});
+    prevKey = key;
+  }
+}
+
+void LibraryActivity::openJumpTo() {
+  if (!canJumpToGroup() || rowCount() <= 0) return;
+  // Reading every row costs one or two small SD reads each; show progress
+  // for large libraries. Letters are bounded (A-Z, '#', a few accented).
+  GUI.drawPopup(renderer, tr(STR_LOADING));
+  collectGroups(0, rowCount(), false, MAX_JUMP_NAMES);
+  if (jumpGroups.empty()) return;
+  std::vector<std::string> options;
+  options.reserve(jumpGroups.size());
+  char line[96];
+  for (const auto& g : jumpGroups) {
+    snprintf(line, sizeof(line), "%s  (%u)", g.label.c_str(), static_cast<unsigned>(g.count));
+    options.emplace_back(line);
+  }
+  // Start on the letter of the book that is currently selected.
+  int current = 0;
+  const int row = selection - CONTROL_COUNT;
+  for (size_t i = 0; i < jumpGroups.size(); ++i) {
+    if (row >= jumpGroups[i].first && row < jumpGroups[i].first + jumpGroups[i].count) current = static_cast<int>(i);
+  }
+  actionPopup.show(StrId::STR_LIBRARY_JUMP_TO, options, current, [this](const int selected) {
+    if (selected < 0 || selected >= static_cast<int>(jumpGroups.size())) return;
+    const JumpGroup g = jumpGroups[selected];
+    std::vector<JumpGroup>().swap(jumpGroups);
+    if (sort == Sort::Title || g.count <= 1) {
+      selectRowAtTop(g.first);
+    } else {
+      openJumpToNames(g.first, g.count);  // second level: authors / series / genres
+    }
+  });
+  requestUpdate();
+}
+
+void LibraryActivity::openJumpToNames(const int firstRow, const int count) {
+  GUI.drawPopup(renderer, tr(STR_LOADING));
+  collectGroups(firstRow, count, true, MAX_JUMP_NAMES);
+  if (jumpGroups.size() <= 1) {
+    std::vector<JumpGroup>().swap(jumpGroups);
+    selectRowAtTop(firstRow);
+    return;
+  }
+  std::vector<std::string> options;
+  options.reserve(jumpGroups.size());
+  char line[128];
+  for (const auto& g : jumpGroups) {
+    snprintf(line, sizeof(line), "%s  (%u)", g.label.c_str(), static_cast<unsigned>(g.count));
+    options.emplace_back(line);
+  }
+  actionPopup.show(StrId::STR_LIBRARY_JUMP_TO, options, 0, [this](const int selected) {
+    if (selected >= 0 && selected < static_cast<int>(jumpGroups.size())) selectRowAtTop(jumpGroups[selected].first);
+    std::vector<JumpGroup>().swap(jumpGroups);
   });
   requestUpdate();
 }
@@ -863,8 +1070,9 @@ void LibraryActivity::latchInput() {
     buttonNavigator.onNextContinuous([&] { queueInput(Type::NextPage); });
     buttonNavigator.onPreviousContinuous([&] { queueInput(Type::PreviousPage); });
   } else {
-    if (mappedInput.wasReleased(MappedInputManager::Button::Left)) queueInput(Type::LeftRelease);
-    if (mappedInput.wasReleased(MappedInputManager::Button::Right)) queueInput(Type::RightRelease);
+    // Tap Left/Right: Sort / Menu as before. Hold: jump between groups.
+    latchHoldJump(MappedInputManager::Button::Left, leftHold, Type::LeftRelease, Type::GroupPrevious);
+    latchHoldJump(MappedInputManager::Button::Right, rightHold, Type::RightRelease, Type::GroupNext);
     buttonNavigator.onRelease({MappedInputManager::Button::Down, MappedInputManager::Button::Down},
                               [&] { queueInput(Type::Next); });
     buttonNavigator.onRelease({MappedInputManager::Button::Up, MappedInputManager::Button::Up},
@@ -1001,6 +1209,11 @@ void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
       topIndex = listNav.top;
     }
     requestUpdate();
+    return;
+  }
+  if (input.type == Type::GroupPrevious || input.type == Type::GroupNext) {
+    pendingInput.clear();
+    jumpGroup(input.type == Type::GroupNext ? 1 : -1);
     return;
   }
   if (!mappedInput.hasTouchHardware()) {

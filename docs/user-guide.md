@@ -147,7 +147,15 @@ refresh after file changes or transfers.
   rather than every book on the card.
 - **Buttons:** Use **Up/Down** to select a book and **Confirm** to open it. Hold
   **Confirm** for book actions. **Left** opens Sort; **Right** opens the menu
-  containing **Search**, **Settings**, and **Refresh Library**.
+  containing **Jump to**, **Search**, **Settings**, and **Refresh Library**.
+- **Jump between groups:** Hold **Left** or **Right** to jump to the previous or
+  next group: the next letter when sorted by title or author, the next series or
+  genre, or the next day for Date Added. Keep holding to keep jumping. Holding
+  **Left** first returns to the start of the current group.
+- **Jump to:** Choose **Jump to** in the menu to pick a letter from a list with
+  book counts. When sorted by author, series, or genre, picking a letter then
+  lists the authors, series, or genres under it, so you can go straight to
+  someone's books. Jump to is not available for Recently Opened or Date Added.
 - **Touch:** Tap a book to open it, hold it for book actions, and swipe to scroll.
   Use the search, settings, refresh, and sort controls at the top.
 - **Library Settings:** Open Library's **Settings** to choose embedded EPUB

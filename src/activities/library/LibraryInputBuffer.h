@@ -24,7 +24,10 @@ class LibraryInputBuffer {
     SwipeUp,
     SwipeDown,
     SwipeLeft,
-    SwipeRight
+    SwipeRight,
+    // Hold Left/Right: jump to the previous/next group heading.
+    GroupPrevious,
+    GroupNext
   };
   struct Event {
     Type type = Type::TouchRelease;

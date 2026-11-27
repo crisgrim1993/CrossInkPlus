@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "LibraryInputBuffer.h"
 #include "RecentBadgeWork.h"
@@ -155,6 +156,35 @@ class LibraryActivity final : public Activity {
   uint32_t groupForRow(int row);
   uint16_t dateGroupForRow(int row);
   bool metadataGroupForRow(int row, std::string& out);
+  // Group of a display row for jumping. `fine` = author/series/genre name;
+  // otherwise the coarse group the list headings use (initial letter, or the
+  // date for Date Added). key compares rows; label is shown to the user.
+  // Returns false when the current sort has no groups (Recently Opened).
+  bool groupOfRow(int row, bool fine, std::string& key, std::string& label);
+  void jumpGroup(int dir);
+  void selectRowAtTop(int row);
+  bool canJumpToGroup() const { return sort != Sort::RecentlyRead && sort != Sort::DateAdded; }
+  void openJumpTo();
+  void openJumpToNames(int firstRow, int count);
+  struct JumpGroup {
+    std::string label;
+    uint16_t first;
+    uint16_t count;
+  };
+  // Scans rows [firstRow, firstRow + count) into contiguous groups. Rows are
+  // sorted, so each group is one run; at most maxGroups are kept.
+  void collectGroups(int firstRow, int count, bool fine, size_t maxGroups);
+  // Filled while a Jump To popup is built; freed once a choice is made.
+  std::vector<JumpGroup> jumpGroups;
+  // Hold-to-jump state for the front Left/Right buttons (button devices).
+  struct HoldJump {
+    bool active = false;
+    unsigned long nextAt = 0;
+  };
+  HoldJump leftHold;
+  HoldJump rightHold;
+  void latchHoldJump(MappedInputManager::Button button, HoldJump& hold, LibraryInputBuffer::Type tapType,
+                     LibraryInputBuffer::Type groupType);
   bool hasActiveFilter() const;
   void latchInput();
   void queueInput(LibraryInputBuffer::Type type, int x = -1, int y = -1);
