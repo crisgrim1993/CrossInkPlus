@@ -151,7 +151,9 @@ refresh after file changes or transfers.
 - **Jump between groups:** Hold **Left** or **Right** to jump to the previous or
   next group: the next letter when sorted by title or author, the next series or
   genre, or the next day for Date Added. Keep holding to keep jumping. Holding
-  **Left** first returns to the start of the current group.
+  **Left** first returns to the start of the current group. The letter or name
+  you land on appears briefly in the middle of the screen, and the footer
+  reminds you: *Hold Sort/Menu to jump*.
 - **Jump to:** Choose **Jump to** in the menu to pick a letter from a list with
   book counts. When sorted by author, series, or genre, picking a letter then
   lists the authors, series, or genres under it, so you can go straight to

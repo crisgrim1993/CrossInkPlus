@@ -824,6 +824,11 @@ void LibraryActivity::jumpGroup(const int dir) {
     }
   }
   selectRowAtTop(target);
+  // Date groups have no readable label; the row's date heading shows instead.
+  if (sort != Sort::DateAdded && groupOfRow(target, fine, key, label)) {
+    jumpFeedback = label;
+    jumpFeedbackShowTime = millis();
+  }
 }
 
 void LibraryActivity::collectGroups(const int firstRow, const int count, const bool fine, const size_t maxGroups) {
@@ -1102,6 +1107,10 @@ void LibraryActivity::loop() {
   inputOverflow = false;
   if (pendingCacheDeletedFeedback && millis() - cacheDeletedFeedbackShowTime >= ACTION_FEEDBACK_MS) {
     pendingCacheDeletedFeedback = false;
+    requestUpdate();
+  }
+  if (!jumpFeedback.empty() && millis() - jumpFeedbackShowTime >= ACTION_FEEDBACK_MS) {
+    jumpFeedback.clear();
     requestUpdate();
   }
   LibraryInputBuffer::Event input;
@@ -1824,8 +1833,13 @@ void LibraryActivity::render(RenderLock&&) {
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_UP) : tr(STR_SORT),
                             mappedInput.hasTouchHardware() ? tr(STR_DIR_DOWN) : tr(STR_MENU));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-  char footer[32];
-  snprintf(footer, sizeof(footer), tr(STR_LIBRARY_FILES_COUNT), static_cast<unsigned>(rowCount()));
+  char footer[96];
+  int footerLen = snprintf(footer, sizeof(footer), tr(STR_LIBRARY_FILES_COUNT), static_cast<unsigned>(rowCount()));
+  // Button devices have no label for the hold gesture, so name it here.
+  if (!mappedInput.hasTouchHardware() && sort != Sort::RecentlyRead && rowCount() > 1 && footerLen > 0 &&
+      footerLen < static_cast<int>(sizeof(footer))) {
+    snprintf(footer + footerLen, sizeof(footer) - footerLen, " \xc2\xb7 %s", tr(STR_LIBRARY_HOLD_TO_JUMP));
+  }
   int bounds[4]{};
   renderer.getOrientedViewableTRBL(&bounds[0], &bounds[1], &bounds[2], &bounds[3]);
   const int buttonHintsHeight =
@@ -1837,6 +1851,8 @@ void LibraryActivity::render(RenderLock&&) {
   // drawPopup() refreshes the panel itself; avoid repeating the same frame.
   if (pendingCacheDeletedFeedback) {
     GUI.drawPopup(renderer, tr(STR_BOOK_CACHE_DELETED));
+  } else if (!jumpFeedback.empty()) {
+    GUI.drawPopup(renderer, jumpFeedback.c_str());
   } else {
     renderer.displayBuffer();
   }

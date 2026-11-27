@@ -182,6 +182,9 @@ class LibraryActivity final : public Activity {
     unsigned long nextAt = 0;
   };
   HoldJump leftHold;
+  // Group just jumped to, shown briefly in a popup so a held jump is visible.
+  std::string jumpFeedback;
+  unsigned long jumpFeedbackShowTime = 0;
   HoldJump rightHold;
   void latchHoldJump(MappedInputManager::Button button, HoldJump& hold, LibraryInputBuffer::Type tapType,
                      LibraryInputBuffer::Type groupType);
