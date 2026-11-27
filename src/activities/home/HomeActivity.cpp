@@ -35,6 +35,7 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "activities/reader/MyWordsActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -62,6 +63,7 @@ enum class HomeMenuAction {
   Bookmarks,
   FileTransfer,
   Settings,
+  MyWords,
 };
 
 struct HomeMenuEntry {
@@ -71,7 +73,10 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 8;
+  // Up to 9 entries with every optional item enabled (Continue Reading,
+  // Browse Files, Library, Plugins, Reading Stats, Bookmarks, My Words, File
+  // Transfer, Settings); one spare. Themes page the menu when it overflows.
+  static constexpr int kCapacity = 10;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -246,6 +251,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (hasBookmarks || hasClippings) {
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
+  items.push({tr(STR_MY_WORDS), Text, HomeMenuAction::MyWords});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
@@ -274,6 +280,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
+  items.push({tr(STR_MY_WORDS), Text, HomeMenuAction::MyWords});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
@@ -1470,6 +1477,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
+          case HomeMenuAction::MyWords:
+            onMyWordsOpen();
+            break;
           case HomeMenuAction::ContinueReading:
           case HomeMenuAction::Settings:
             break;
@@ -1713,6 +1723,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
+        break;
+      case HomeMenuAction::MyWords:
+        onMyWordsOpen();
         break;
       case HomeMenuAction::Settings:
         onSettingsOpen();
@@ -2361,6 +2374,20 @@ void HomeActivity::onReadingStatsOpen() {
       requestUpdate();
     });
   }
+}
+
+void HomeActivity::onMyWordsOpen() {
+  // No book is open on Home, so lookups use the global dictionary and font,
+  // and the empty cache path keeps them out of any book's lookup history.
+  auto myWords = makeUniqueNoThrow<MyWordsActivity>(renderer, mappedInput, std::string{},
+                                                    SETTINGS.dictionarySdFontFamilyName,
+                                                    SETTINGS.dictionaryFontPointSize);
+  if (!myWords) {
+    LOG_ERR("HOME", "OOM: My Words activity (%u bytes)", static_cast<unsigned>(sizeof(MyWordsActivity)));
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(myWords), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void HomeActivity::onSavedItemsOpen() {
