@@ -1,0 +1,5 @@
+add_executable(AuthorNamesTest AuthorNamesTest.cpp)
+target_compile_options(AuthorNamesTest PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+target_link_options(AuthorNamesTest PRIVATE -fsanitize=address,undefined)
+target_link_libraries(AuthorNamesTest PRIVATE crosspoint_test_common GTest::gtest_main)
+gtest_discover_tests(AuthorNamesTest)

@@ -742,6 +742,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // WPA2 password for File Transfer's Create Hotspot. Generated on first use
   // and kept, so a phone that joined once reconnects without rescanning.
   char hotspotPassword[16] = "";
+  // File Transfer: file EPUBs uploaded to the top level into /Books/<Author>/.
+  uint8_t autoSortUploads = 1;
   // Quick Resume: keep current content visible with moon icon instead of showing a static sleep screen.
   uint8_t quickResumeSleepScreen = QUICK_RESUME_NEVER;
   // Master switch for automatic reading statistics; Time Left pace remains independent.

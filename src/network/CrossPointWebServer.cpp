@@ -1321,11 +1321,29 @@ void CrossPointWebServer::handleUpload(UploadState& state) const {
         }
         ImageFolderIndex::invalidateForPath(filePath.c_str());
         sdFontSystem.markRegistryDirtyForPath(filePath.c_str());
+        noteUploadedBook(filePath.c_str());
       }
     }
   } else if (upload.status == UPLOAD_FILE_ABORTED) {
     abortUpload(state);
   }
+}
+
+void CrossPointWebServer::noteUploadedBook(const char* path) const {
+  const std::string_view name(path);
+  if (!FsHelpers::hasEpubExtension(name) && !FsHelpers::hasXtcExtension(name) && !FsHelpers::hasTxtExtension(name) &&
+      !FsHelpers::hasMarkdownExtension(name)) {
+    return;
+  }
+  if (uploadedBooks.size() >= MAX_UPLOADED_BOOKS) uploadedBooks.erase(uploadedBooks.begin());
+  uploadedBooks.emplace_back(path);
+}
+
+bool CrossPointWebServer::popUploadedBook(std::string& path) {
+  if (uploadedBooks.empty()) return false;
+  path = std::move(uploadedBooks.front());
+  uploadedBooks.erase(uploadedBooks.begin());
+  return true;
 }
 
 void CrossPointWebServer::handleUploadPost(UploadState& state) const {
@@ -2615,6 +2633,7 @@ void CrossPointWebServer::onWebSocketEvent(uint8_t num, WStype_t type, uint8_t* 
         }
         ImageFolderIndex::invalidateForPath(filePath.c_str());
         sdFontSystem.markRegistryDirtyForPath(filePath.c_str());
+        noteUploadedBook(filePath.c_str());
 
         wsServer->sendTXT(num, "DONE");
         wsLastProgressSent = 0;

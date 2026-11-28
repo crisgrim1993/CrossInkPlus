@@ -58,6 +58,16 @@ class CrossPointWebServerActivity final : public Activity {
 
   // Cached signal-strength bracket (0..4) for the WiFi indicator.
   int lastWifiBars = 0;
+
+  // Last book received from the phone: shown in a panel offering to open it.
+  // Empty path = no panel. Drawn over this screen (not a child activity) so
+  // the server keeps answering while it is visible.
+  std::string uploadedBookPath;
+  std::string uploadedBookTitle;
+  std::string uploadedBookFolder;  // author folder it was filed into, if any
+  void takeUploadedBooks();
+  bool handleUploadPrompt();
+  void renderUploadPrompt() const;
   ScreenTransitionRefresh screenTransitionRefresh;
 
   void renderServerRunning() const;

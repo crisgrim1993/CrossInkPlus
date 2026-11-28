@@ -66,6 +66,13 @@ class CrossPointWebServer {
 
   WsUploadStatus getWsUploadStatus() const;
 
+  // Books (EPUB/XTC/TXT/Markdown) that finished uploading, oldest first, as
+  // full paths. The File Transfer screen drains this between request batches
+  // to sort the book and offer to open it. Holds at most MAX_UPLOADED_BOOKS;
+  // older entries are dropped if the screen falls behind.
+  bool popUploadedBook(std::string& path);
+  static constexpr size_t MAX_UPLOADED_BOOKS = 8;
+
   // Borrowed callback/context, owned by the activity that owns this server.
   using UploadCancelCheck = bool (*)(void*);
   void setUploadCancelCheck(UploadCancelCheck check, void* context) {
@@ -88,6 +95,9 @@ class CrossPointWebServer {
   void closeDiscoverySocket();
   void answerDiscovery() const;
   UploadCancelCheck uploadCancelCheck = nullptr;
+  // Mutable: handleUpload() is const but reports finished books.
+  mutable std::vector<std::string> uploadedBooks;
+  void noteUploadedBook(const char* path) const;
   void* uploadCancelContext = nullptr;
   bool dropUploadIfCancelled() const;
   void abortUpload(UploadState& state, const char* error = "Upload aborted") const;

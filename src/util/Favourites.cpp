@@ -100,19 +100,25 @@ bool appendLocked(const std::string& path) {
 struct RewriteCtx {
   HalFile* out;
   uint64_t dropHash;
+  const std::string* replacement;  // written in place of the dropped line, if set
   bool ok;
 };
 
-bool rewriteWithoutLocked(const uint64_t dropHash) {
+bool rewriteLocked(const uint64_t dropHash, const std::string* replacement) {
   const std::string path = Favourites::FILE_PATH;
   const std::string tempPath = path + ".tmp";
   HalFile out;
   if (!Storage.openFileForWrite("FAV", tempPath.c_str(), out)) return false;
-  RewriteCtx ctx{&out, dropHash, true};
+  RewriteCtx ctx{&out, dropHash, replacement, true};
   const bool read = forEachLine(
       [](const char* line, size_t len, void* p) {
         auto* c = static_cast<RewriteCtx*>(p);
-        if (!c->ok || library::clixPathHash(line, len) == c->dropHash) return;
+        if (!c->ok) return;
+        if (library::clixPathHash(line, len) == c->dropHash) {
+          if (!c->replacement) return;
+          line = c->replacement->data();
+          len = c->replacement->size();
+        }
         if (c->out->write(line, len) != len || c->out->write("\n", 1) != 1) c->ok = false;
       },
       &ctx);
@@ -142,6 +148,19 @@ bool Favourites::containsHash(const uint64_t pathHash) {
 
 bool Favourites::contains(const std::string& fullPath) { return containsHash(hashOf(fullPath)); }
 
+bool Favourites::renamePath(const std::string& oldPath, const std::string& newPath) {
+  const uint64_t oldHash = hashOf(oldPath);
+  const uint64_t newHash = hashOf(newPath);
+  std::lock_guard<std::mutex> lock(favouritesMutex);
+  loadLocked();
+  const auto it = std::lower_bound(cachedHashes.begin(), cachedHashes.end(), oldHash);
+  if (it == cachedHashes.end() || *it != oldHash) return true;
+  if (!rewriteLocked(oldHash, &newPath)) return false;
+  cachedHashes.erase(it);
+  cachedHashes.insert(std::lower_bound(cachedHashes.begin(), cachedHashes.end(), newHash), newHash);
+  return true;
+}
+
 bool Favourites::toggle(const std::string& fullPath) {
   if (fullPath.empty()) return false;
   const uint64_t hash = hashOf(fullPath);
@@ -150,7 +169,7 @@ bool Favourites::toggle(const std::string& fullPath) {
   const auto it = std::lower_bound(cachedHashes.begin(), cachedHashes.end(), hash);
   const bool isFavourite = it != cachedHashes.end() && *it == hash;
   if (isFavourite) {
-    if (!rewriteWithoutLocked(hash)) return true;
+    if (!rewriteLocked(hash, nullptr)) return true;
     cachedHashes.erase(it);
     return false;
   }

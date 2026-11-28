@@ -30,6 +30,7 @@ static uint32_t esp_random() { return std::random_device{}(); }
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "util/BookSorter.h"
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 
@@ -454,6 +455,8 @@ void CrossPointWebServerActivity::stopWebServer() {
 }
 
 void CrossPointWebServerActivity::loop() {
+  // The upload panel owns Confirm and Back while it is showing.
+  if (state == WebServerActivityState::SERVER_RUNNING && handleUploadPrompt()) return;
   if ((state == WebServerActivityState::SERVER_RUNNING || state == WebServerActivityState::AP_STARTING) &&
       exitRequested()) {
     exitToOrigin();
@@ -538,7 +541,88 @@ void CrossPointWebServerActivity::loop() {
         }
       }
       lastHandleClientTime = millis();
+      takeUploadedBooks();
     }
+  }
+}
+
+void CrossPointWebServerActivity::takeUploadedBooks() {
+  std::string path;
+  bool changed = false;
+  while (webServer->popUploadedBook(path)) {
+    std::string folder;
+    std::string title;
+    const size_t slash = path.find_last_of('/');
+    const std::string parent = slash == std::string::npos || slash == 0 ? std::string("/") : path.substr(0, slash);
+    // Books sent to the top level are filed by author; a book sent into a
+    // chosen folder stays there.
+    if (SETTINGS.autoSortUploads && BookSorter::isTopLevelFolder(parent)) {
+      const auto result = BookSorter::sortBook(path);
+      path = result.newPath;
+      title = result.title;
+      if (result.status == BookSorter::Status::Moved || result.status == BookSorter::Status::AlreadySorted)
+        folder = result.folder;
+    }
+    if (title.empty()) {
+      title = path.substr(path.find_last_of('/') + 1);
+      const size_t dot = title.rfind('.');
+      if (dot != std::string::npos && dot > 0) title.resize(dot);
+    }
+    uploadedBookPath = path;
+    uploadedBookTitle = title;
+    uploadedBookFolder = folder;
+    changed = true;
+  }
+  if (changed) requestUpdate();
+}
+
+bool CrossPointWebServerActivity::handleUploadPrompt() {
+  if (uploadedBookPath.empty()) return false;
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    // Open the book the same way File Transfer returns to a book it was
+    // started from: the server stops as this activity exits.
+    returnBookPath = uploadedBookPath;
+    APP_STATE.openEpubPath = uploadedBookPath;
+    if (networkBootReady && !APP_STATE.saveToFile()) LOG_ERR("WEBACT", "Cannot save book to open after restart");
+    uploadedBookPath.clear();
+    exitToOrigin();
+    return true;
+  }
+  if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+    // Dismiss only; a second Back leaves File Transfer as before.
+    (void)mappedInput.wasReleased(MappedInputManager::Button::Back);
+    uploadedBookPath.clear();
+    requestUpdate();
+    return true;
+  }
+  return false;
+}
+
+void CrossPointWebServerActivity::renderUploadPrompt() const {
+  if (uploadedBookPath.empty()) return;
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+  const int smallHeight = renderer.getLineHeight(SMALL_FONT_ID);
+  const int pad = metrics.contentSidePadding;
+  const int boxH = pad * 2 + lineHeight * 2 + smallHeight + metrics.verticalSpacing * 2;
+  const int boxW = safe.width - pad * 2;
+  const int boxX = safe.x + pad;
+  const int boxY = safe.y + safe.height - UITheme::getButtonHintsReserve(renderer) - boxH - metrics.verticalSpacing;
+  renderer.fillRect(boxX, boxY, boxW, boxH, false);
+  renderer.drawRect(boxX, boxY, boxW, boxH, 2, true);
+  int y = boxY + pad;
+  const int textW = boxW - pad * 2;
+  renderer.drawText(UI_10_FONT_ID, boxX + pad, y, tr(STR_BOOK_RECEIVED), true, EpdFontFamily::BOLD);
+  y += lineHeight + metrics.verticalSpacing;
+  const auto title = renderer.truncatedText(UI_10_FONT_ID, uploadedBookTitle.c_str(), textW);
+  renderer.drawText(UI_10_FONT_ID, boxX + pad, y, title.c_str());
+  y += lineHeight + metrics.verticalSpacing;
+  if (!uploadedBookFolder.empty()) {
+    char filed[128];
+    snprintf(filed, sizeof(filed), tr(STR_FILED_UNDER_FORMAT), uploadedBookFolder.c_str());
+    const auto line = renderer.truncatedText(SMALL_FONT_ID, filed, textW);
+    renderer.drawText(SMALL_FONT_ID, boxX + pad, y, line.c_str());
   }
 }
 
@@ -657,7 +741,10 @@ void CrossPointWebServerActivity::renderServerRunning() const {
     renderer.drawCenteredText(SMALL_FONT_ID, startY, hostnameUrl.c_str(), true);
   }
 
-  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_EXIT)), "", "", "");
+  renderUploadPrompt();
+  const bool prompt = !uploadedBookPath.empty();
+  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(prompt ? tr(STR_NOT_NOW) : tr(STR_EXIT)),
+                                            prompt ? tr(STR_OPEN) : "", "", "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 

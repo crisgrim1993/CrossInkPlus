@@ -23,6 +23,10 @@ class Favourites {
   // error the state is left unchanged and the old state is returned.
   static bool toggle(const std::string& fullPath);
 
+  // Keep a favourite when its book moves (e.g. sorted into an author folder).
+  // No-op if oldPath is not a favourite. Returns false on an SD error.
+  static bool renamePath(const std::string& oldPath, const std::string& newPath);
+
   // Sorted path hashes of every favourite (loads the file on first use).
   static const std::vector<uint64_t>& hashes();
 
