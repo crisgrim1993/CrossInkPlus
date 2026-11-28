@@ -369,6 +369,19 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     self->state = IN_BOOK_AUTHOR;
     self->metadataSpacePending = false;
     self->authorSeparatorPending = !self->author.empty();
+    // EPUB 2 marks roles inline (opf:role="aut"). Without a role the creator
+    // counts as an author, which matches how most books are tagged.
+    self->creatorIsAuthor = true;
+    for (int i = 0; atts[i]; i += 2) {
+      if (isOpfElement(atts[i], "role") && strcasecmp(atts[i + 1], "aut") != 0) self->creatorIsAuthor = false;
+    }
+    if (self->creatorIsAuthor && self->creators.size() < MAX_CREATORS) {
+      self->creators.emplace_back();
+      self->creatorSpacePending = false;
+      self->creatorTruncated = false;
+    } else {
+      self->creatorIsAuthor = false;
+    }
     return;
   }
 
@@ -639,6 +652,9 @@ void XMLCALL ContentOpfParser::characterData(void* userData, const XML_Char* s, 
   if (self->state == IN_BOOK_AUTHOR) {
     appendMetadataText(self->author, s, len, self->metadataSpacePending, self->authorTruncated,
                        &self->authorSeparatorPending);
+    if (self->creatorIsAuthor && !self->creators.empty()) {
+      appendMetadataText(self->creators.back(), s, len, self->creatorSpacePending, self->creatorTruncated);
+    }
     return;
   }
 
@@ -701,6 +717,8 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
 
   if (self->state == IN_BOOK_AUTHOR && isDcElement(name, "creator")) {
     self->state = IN_METADATA;
+    if (self->creatorIsAuthor && !self->creators.empty() && self->creators.back().empty()) self->creators.pop_back();
+    self->creatorIsAuthor = false;
     return;
   }
 

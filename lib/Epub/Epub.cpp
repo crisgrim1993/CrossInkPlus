@@ -539,6 +539,9 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
   // mark) text renders correctly — the device fonts have no mark positioning.
   bookMetadata.title = utf8ComposeNfc(opfParser.title);
   bookMetadata.author = opfParser.author;
+  bookMetadata.authors.clear();
+  bookMetadata.authors.reserve(opfParser.creators.size());
+  for (const auto& creator : opfParser.creators) bookMetadata.authors.push_back(utf8ComposeNfc(creator));
   bookMetadata.language = opfParser.language;
   bookMetadata.series = utf8ComposeNfc(opfParser.series);
   if (syncMetadata) {
@@ -1125,9 +1128,10 @@ bool Epub::load(const bool buildIfMissing, const bool skipLoadingCss, const XLoc
 }
 
 bool Epub::loadMetadata(std::string& title, std::string& author, const bool allowCachedMetadata, std::string* series,
-                        std::string* genre, std::string* seriesIndex) {
+                        std::string* genre, std::string* seriesIndex, std::vector<std::string>* authors) {
   title.clear();
   author.clear();
+  if (authors) authors->clear();
   if (series) series->clear();
   if (genre) genre->clear();
   if (seriesIndex) seriesIndex->clear();
@@ -1136,7 +1140,7 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   // genre fields. Reuse it for callers that need only title/author; the Library
   // parses OPF metadata once and then keeps the extra fields in its own index.
   // This LOCAL reader does not alter the full load()/spine cache lifecycle.
-  if (allowCachedMetadata && !series && !genre && !seriesIndex) {
+  if (allowCachedMetadata && !series && !genre && !seriesIndex && !authors) {
     auto metadataCache = makeUniqueNoThrow<BookMetadataCache>(cachePath);
     if (metadataCache && metadataCache->load()) {
       title = metadataCache->coreMetadata.title;
@@ -1157,6 +1161,7 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   author = std::move(metadata.author);
   if (series) *series = std::move(metadata.series);
   if (genre) *genre = std::move(metadata.subject);
+  if (authors) *authors = std::move(metadata.authors);
   return true;
 }
 

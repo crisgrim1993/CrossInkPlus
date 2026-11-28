@@ -360,3 +360,38 @@ TEST(ContentOpfParserMetadata, SyncIdentifierPrefixesAndBounds) {
   parse(bounded, huge);
   EXPECT_TRUE(bounded.isbn.empty());
 }
+
+TEST(ContentOpfParserMetadata, KeepsEachAuthorSeparately) {
+  const std::string xml =
+      R"(<package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf"><metadata>)"
+      R"(<dc:creator opf:role="aut">Wiseman, John</dc:creator>)"
+      R"(<dc:creator>Jane  &amp;  Co Doe</dc:creator>)"
+      R"(<dc:creator opf:role="ill">An Illustrator</dc:creator>)"
+      R"(<dc:creator opf:role="edt">An Editor</dc:creator>)"
+      R"(<dc:creator>   </dc:creator>)"
+      R"(</metadata></package>)";
+  ContentOpfParser parser(kEmptyPath, kEmptyPath, xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  // "Wiseman, John" stays one author; illustrators, editors and blank
+  // creators are left out of the per-author list.
+  ASSERT_EQ(parser.creators.size(), 2u);
+  EXPECT_EQ(parser.creators[0], "Wiseman, John");
+  EXPECT_EQ(parser.creators[1], "Jane & Co Doe");
+  // The joined display string keeps its existing behaviour.
+  EXPECT_NE(parser.author.find("An Illustrator"), std::string::npos);
+}
+
+TEST(ContentOpfParserMetadata, CapsTheNumberOfSeparateAuthors) {
+  std::string creators;
+  for (int i = 0; i < 20; ++i) creators += "<dc:creator>Author " + std::to_string(i) + "</dc:creator>";
+  const std::string xml =
+      "<package xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><metadata>" + creators + "</metadata></package>";
+  ContentOpfParser parser(kEmptyPath, kEmptyPath, xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  ASSERT_EQ(parser.creators.size(), ContentOpfParser::MAX_CREATORS);
+  EXPECT_EQ(parser.creators.front(), "Author 0");
+}

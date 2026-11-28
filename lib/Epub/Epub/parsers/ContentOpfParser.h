@@ -50,6 +50,10 @@ class ContentOpfParser final : public Print {
   bool authorSeparatorPending = false;
   bool titleTruncated = false;
   bool authorTruncated = false;
+  // Per-creator text for `creators`, kept apart from the joined `author`.
+  bool creatorIsAuthor = false;
+  bool creatorSpacePending = false;
+  bool creatorTruncated = false;
   bool languageTruncated = false;
   bool identifierTruncated = false;
   std::string identifierText;
@@ -131,6 +135,11 @@ class ContentOpfParser final : public Print {
  public:
   std::string title;
   std::string author;
+  // Each dc:creator on its own (the joined `author` cannot tell "Last, First"
+  // from two authors). Creators explicitly marked with a non-author opf:role
+  // (editor, illustrator, translator...) are left out. Capped at MAX_CREATORS.
+  static constexpr size_t MAX_CREATORS = 8;
+  std::vector<std::string> creators;
   std::string language;
   std::string isbn;
   std::string asin;

@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "TocSpineMemo.h"
 
@@ -23,6 +24,9 @@ class BookMetadataCache {
     std::string subject;
     std::string coverItemHref;
     std::string textReferenceHref;
+    // Individual authors from the OPF; filled by metadata-only parses and
+    // never written to the reader cache (its format is unchanged).
+    std::vector<std::string> authors;
   };
 
   struct SpineEntry {

@@ -1,5 +1,11 @@
 #include "CrossPointWebServerActivity.h"
 
+#ifndef SIMULATOR
+#include <esp_random.h>
+#else
+#include <random>
+static uint32_t esp_random() { return std::random_device{}(); }
+#endif
 #include <DNSServer.h>
 #include <ESPmDNS.h>
 #include <GfxRenderer.h>
@@ -30,7 +36,22 @@
 namespace {
 // AP Mode configuration
 constexpr const char* AP_SSID = "CrossPoint-Reader";
-constexpr const char* AP_PASSWORD = nullptr;  // Open network for ease of use
+// Hotspot passwords use letters and digits that cannot be confused when read
+// off the screen (no 0/O, 1/l/I). WPA2 needs at least 8 characters.
+constexpr char HOTSPOT_PASSWORD_ALPHABET[] = "abcdefghjkmnpqrstuvwxyz23456789";
+constexpr size_t HOTSPOT_PASSWORD_LENGTH = 8;
+
+// Returns the saved hotspot password, creating and saving one on first use.
+const char* hotspotPassword() {
+  if (strlen(SETTINGS.hotspotPassword) < HOTSPOT_PASSWORD_LENGTH) {
+    for (size_t i = 0; i < HOTSPOT_PASSWORD_LENGTH; ++i) {
+      SETTINGS.hotspotPassword[i] = HOTSPOT_PASSWORD_ALPHABET[esp_random() % (sizeof(HOTSPOT_PASSWORD_ALPHABET) - 1)];
+    }
+    SETTINGS.hotspotPassword[HOTSPOT_PASSWORD_LENGTH] = '\0';
+    if (!SETTINGS.saveToFile()) LOG_ERR("WEBACT", "Cannot save hotspot password");
+  }
+  return SETTINGS.hotspotPassword;
+}
 constexpr const char* AP_HOSTNAME = "crosspoint";
 constexpr uint8_t AP_CHANNEL = 1;
 constexpr uint8_t AP_MAX_CONNECTIONS = 4;
@@ -333,12 +354,9 @@ void CrossPointWebServerActivity::startAccessPoint() {
 
   // Start soft AP
   bool apStarted;
-  if (AP_PASSWORD && strlen(AP_PASSWORD) >= 8) {
-    apStarted = WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL, false, AP_MAX_CONNECTIONS);
-  } else {
-    // Open network (no password)
-    apStarted = WiFi.softAP(AP_SSID, nullptr, AP_CHANNEL, false, AP_MAX_CONNECTIONS);
-  }
+  // WPA2 with a saved password: the upload page has no login, so an open
+  // network would let anyone nearby add or delete books while it runs.
+  apStarted = WiFi.softAP(AP_SSID, hotspotPassword(), AP_CHANNEL, false, AP_MAX_CONNECTIONS);
 
   if (!apStarted) {
     LOG_ERR("WEBACT", "ERROR: Failed to start Access Point!");
@@ -580,13 +598,20 @@ void CrossPointWebServerActivity::renderServerRunning() const {
 
     // Show QR code for Wifi
     // follows spec at https://github.com/zxing/zxing/wiki/Barcode-Contents#wi-fi-network-config-android-ios-11
-    const std::string wifiConfig = std::string("WIFI:T:nopass;S:") + connectedSSID + ";;";
+    // Includes the password, so the phone joins in one scan. The password
+    // alphabet has no characters that need escaping in this format.
+    const std::string wifiConfig =
+        std::string("WIFI:T:WPA;S:") + connectedSSID + ";P:" + SETTINGS.hotspotPassword + ";;";
     const Rect qrBoundsWifi(safe.x + metrics.contentSidePadding, startY, QR_CODE_WIDTH, QR_CODE_HEIGHT);
     QrUtils::drawQrCode(renderer, qrBoundsWifi, wifiConfig);
 
-    // Show network name
+    // Show network name and password, for joining by hand
     renderer.drawText(UI_10_FONT_ID, safe.x + metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
-                      startY + 80, connectedSSID.c_str());
+                      startY + 70, connectedSSID.c_str());
+    char passwordLine[48];
+    snprintf(passwordLine, sizeof(passwordLine), "%s %s", tr(STR_HOTSPOT_PASSWORD), SETTINGS.hotspotPassword);
+    renderer.drawText(SMALL_FONT_ID, safe.x + metrics.contentSidePadding + QR_CODE_WIDTH + metrics.verticalSpacing,
+                      startY + 95, passwordLine);
 
     startY += QR_CODE_HEIGHT + 2 * metrics.verticalSpacing;
 

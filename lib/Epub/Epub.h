@@ -153,8 +153,11 @@ class Epub {
   // at </metadata>, before the manifest. Used by the
   // Library index builder, which reads every EPUB on the card and cannot
   // afford a full load() per book.
+  // `authors`, when given, receives each author separately (always parses
+  // the OPF, since the reader cache stores only the joined author string).
   bool loadMetadata(std::string& title, std::string& author, bool allowCachedMetadata = true,
-                    std::string* series = nullptr, std::string* genre = nullptr, std::string* seriesIndex = nullptr);
+                    std::string* series = nullptr, std::string* genre = nullptr, std::string* seriesIndex = nullptr,
+                    std::vector<std::string>* authors = nullptr);
   // Loads optional stable-page and source-spine metadata after a Skip-mode open.
   // Failure leaves normal size-based progress available.
   bool loadXLocations();
