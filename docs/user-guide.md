@@ -156,8 +156,11 @@ refresh after file changes or transfers.
   reminds you: *Hold Sort/Menu to jump*.
 - **Jump to:** Choose **Jump to** in the menu to pick a letter from a list with
   book counts. When sorted by author, series, or genre, picking a letter then
-  lists the authors, series, or genres under it, so you can go straight to
-  someone's books. Jump to is not available for Recently Opened or Date Added.
+  lists the authors (co-authors included), series, or genres under it, so you
+  can go straight to
+  someone's books. Picking an author shows all their books, including books
+  they wrote with others. Jump to is not available for Recently Opened or Date
+  Added.
 - **Touch:** Tap a book to open it, hold it for book actions, and swipe to scroll.
   Use the search, settings, refresh, and sort controls at the top.
 - **Library Settings:** Open Library's **Settings** to choose embedded EPUB
@@ -387,7 +390,8 @@ Which entries you see depends on your device. Button devices show **Front Button
   - **Custom Boot Screen**: On by default. When it is off, CrossInk shows the standard logo at startup and keeps the current sleep screen visible when you wake it with the Power button, even if a custom image or boot-screen folder is set up. Turning it off does not delete your image or folders; turn it back on to use them again. See [Boot Screen](#38-boot-screen).
   - **UI Fallback Font**: Fill characters missing from the built-in font throughout menus, filenames, and other interface text. Put one static regular `.ttf` or `.otf` font, plus optional bold, in a family folder under `/.crossink/languages/fonts/`. Supported characters and your reading font stay unchanged. See [UI fallback fonts](./languages.md#add-missing-characters-with-ui-fallback-font).
 
-- **Files & Cache**: **Show Hidden Files**, **Hide File Extension**, **File Browser Display** (1 or 2 lines per file), **Clear Finished Books from History**, **Move Finished Books to Read Folder**, and **Clear Reading Cache** (frees space and fixes books that look wrong; your progress and bookmarks are kept).
+- **Files & Cache**: **Show Hidden Files**, **Hide File Extension**, **File Browser Display** (1 or 2 lines per file), **Sort Uploads by Author** (files EPUBs sent through File Transfer into `/Books/<Author>/`; on by default), **Clear Finished Books from History**, **Move Finished Books to Read Folder**, **Sort My Books**, and **Clear Reading Cache** (frees space and fixes books that look wrong; your progress and bookmarks are kept).
+  - **Sort My Books**: Moves every EPUB on the card into `/Books/<Author>/` by its first author, reusing existing author folders whatever their spelling. Back up your SD card first. Reading progress, bookmarks, and favourites follow each book. Press **Back** to stop; books already moved stay moved. Library rescans the card on its next visit.
 
 - **Reading Stats**: Turn device-wide stats tracking on or off with **Track Reading Stats**. When tracking is on, you also get **Idle Time Threshold** and **All-time Stats** (**Automatic Backups** on devices with a clock, **Backup Now**, and **Reset All-time Stats**). Turning tracking off pauses new per-book and all-time stats but keeps the history and Time Left pace estimates already saved on the device. Stats entries and recorded-stat displays in menus and themes are hidden while tracking is off; the Dashboard can still show a saved Time Left estimate. Turn tracking back on to see the saved history and resume recording. Time and pages from the off period are not added later. See [Reader Features](./reader-features.md#turn-tracking-on-or-off) for per-book controls.
 

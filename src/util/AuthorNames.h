@@ -111,4 +111,48 @@ inline std::string matchKey(const std::string& name) {
   return key;
 }
 
+// Splits a stored author string into people. The Library keeps all of a
+// book's authors in one string joined with ", " (and some books use " & ",
+// " and " or ";"), which cannot tell "Wiseman, John" (one person) from two
+// people. Rule: a single-word part followed by another single-word part is a
+// "Last, First" pair ("Wiseman, John"); parts with spaces are people of their
+// own ("Ursula K. Le Guin, Octavia E. Butler"). Two single-word authors
+// ("Plato, Aristotle") are wrongly joined, which is rare.
+inline std::vector<std::string> splitAuthors(const std::string& joined) {
+  std::vector<std::string> parts;
+  std::string current;
+  const auto flush = [&] {
+    const std::string part = collapseSpaces(current);
+    if (!part.empty()) parts.push_back(part);
+    current.clear();
+  };
+  for (size_t i = 0; i < joined.size(); ++i) {
+    const char c = joined[i];
+    if (c == ',' || c == ';') {
+      flush();
+    } else if (c == '&') {
+      flush();
+    } else if (joined.compare(i, 5, " and ") == 0) {
+      flush();
+      i += 4;
+    } else {
+      current.push_back(c);
+    }
+  }
+  flush();
+  std::vector<std::string> people;
+  for (size_t i = 0; i < parts.size(); ++i) {
+    const bool single = parts[i].find(' ') == std::string::npos;
+    if (single && i + 1 < parts.size() && parts[i + 1].find(' ') == std::string::npos && !isNameSuffix(parts[i + 1])) {
+      people.push_back(parts[i + 1] + " " + parts[i]);  // "Wiseman, John" -> "John Wiseman"
+      ++i;
+    } else if (!isNameSuffix(parts[i])) {
+      people.push_back(parts[i]);
+    } else if (!people.empty()) {
+      people.back() += ", " + parts[i];  // "..., Jr." stays with its person
+    }
+  }
+  return people;
+}
+
 }  // namespace authornames

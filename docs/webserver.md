@@ -29,7 +29,7 @@ trust, or in hotspot mode when you control who is connected.
 | -------------------- | ---------------------------------------------------------------------- |
 | **Join a Network**   | You want the reader to join your home Wi-Fi network.                   |
 | **Calibre Wireless** | You want to receive books from the CrossPoint Calibre plugin workflow. |
-| **Create Hotspot**   | You want the reader to create its own open Wi-Fi network.              |
+| **Create Hotspot**   | You want the reader to create its own password-protected Wi-Fi network. |
 
 The File Transfer screen also lists **USB Drive** (X4 Classic and X4 Pro only),
 the **Sync Server** actions, and **Nearby Device** options. Those do not use the
@@ -61,7 +61,8 @@ Wi-Fi network, or scan the QR code.
 ## Create Hotspot Mode
 
 1. Select **Create Hotspot**.
-2. Connect your phone or computer to the open Wi-Fi network:
+2. Scan the first QR code to join the reader's Wi-Fi network, or join it by
+   hand using the name and password shown on the screen:
 
 ```text
 CrossPoint-Reader
@@ -71,8 +72,26 @@ CrossPoint-Reader
    when supported; the fallback IP is typically `http://192.168.4.1/`.
 
 The reader shows one QR code for joining the hotspot and another for opening the
-web interface. The hotspot has no password, so turn it off (leave File Transfer)
-when you are done.
+web interface. The hotspot uses WPA2 with a random 8-character password that the
+reader creates the first time and then keeps, so a phone that joined once
+reconnects on its own. The join QR code includes the password.
+
+## Books Sent From Your Phone
+
+When a book finishes uploading, the reader shows **Book received** with its
+title. Press **Confirm** (**Open**) to start reading it, or **Back** (**Not now**)
+to keep transferring.
+
+EPUBs uploaded to the top level of the card (or to `/Books`) are filed into
+`/Books/<Author>/` by their first author, for example `/Books/John Wiseman/`.
+An existing author folder is reused whatever spelling the book uses, so
+"Wiseman, John" also goes into `John Wiseman`; new authors get a new folder. A
+book uploaded into a folder you chose stays where you put it. Reading progress,
+bookmarks, and favourites follow a filed book. Turn this off under
+**Settings > System > Files & Cache > Sort Uploads by Author**.
+
+A book with several authors is filed once, under its first author. In Library,
+sort by author and use **Jump to** to find every author, co-authors included.
 
 ## Calibre Wireless Mode
 

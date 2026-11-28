@@ -39,3 +39,15 @@ TEST(AuthorNames, FolderNamesAreSafeForTheSdCard) {
   const std::string longName = std::string(59, 'a') + "\xC3\xA9" + "bc";
   EXPECT_EQ(folderName(longName), std::string(59, 'a'));
 }
+
+TEST(AuthorNames, SplitsJoinedAuthorsIntoPeople) {
+  using V = std::vector<std::string>;
+  EXPECT_EQ(splitAuthors("John Wiseman"), V{"John Wiseman"});
+  EXPECT_EQ(splitAuthors("Wiseman, John"), V{"John Wiseman"});
+  EXPECT_EQ(splitAuthors("Ursula K. Le Guin, Octavia E. Butler"), (V{"Ursula K. Le Guin", "Octavia E. Butler"}));
+  EXPECT_EQ(splitAuthors("Wiseman, John, Doe, Jane"), (V{"John Wiseman", "Jane Doe"}));
+  EXPECT_EQ(splitAuthors("Terry Pratchett & Neil Gaiman"), (V{"Terry Pratchett", "Neil Gaiman"}));
+  EXPECT_EQ(splitAuthors("Douglas Preston and Lincoln Child"), (V{"Douglas Preston", "Lincoln Child"}));
+  EXPECT_EQ(splitAuthors("Martin Luther King, Jr."), V{"Martin Luther King, Jr."});
+  EXPECT_EQ(splitAuthors(" , ; "), V{});
+}

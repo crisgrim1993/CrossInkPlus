@@ -38,6 +38,7 @@
 #include "components/icons/listIcons.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
+#include "util/AuthorNames.h"
 #include "util/Favourites.h"
 
 namespace fui = freeink::ui;
@@ -898,8 +899,70 @@ void LibraryActivity::openJumpTo() {
     if (sort == Sort::Title || sort == Sort::Favourites || g.count <= 1) {
       selectRowAtTop(g.first);
     } else {
-      openJumpToNames(g.first, g.count);  // second level: authors / series / genres
+      if (sort == Sort::AuthorLast || sort == Sort::AuthorFirst)
+        openJumpToAuthors(g.label);  // people, co-authors included
+      else
+        openJumpToNames(g.first, g.count);  // second level: series / genres
     }
+  });
+  requestUpdate();
+}
+
+void LibraryActivity::openJumpToAuthors(const std::string& letter) {
+  // A co-author's books can sit under any letter (rows are ordered by first
+  // author), so every row is read once: one record and one author string.
+  GUI.drawPopup(renderer, tr(STR_LOADING));
+  jumpAuthors.clear();
+  std::string author, key, label;
+  std::vector<std::string> seenInBook;
+  const int count = rowCount();
+  for (int row = 0; row < count; ++row) {
+    if ((row & 31) == 31) delay(1);  // keep the watchdog and input task fed
+    library::ClixRecord record{};
+    const uint16_t ordinal = ordinalForRow(row);
+    if (ordinal == UINT16_MAX || !index.readRecord(ordinal, record) || !index.readAuthor(record, author)) continue;
+    seenInBook.clear();
+    for (const auto& person : authornames::splitAuthors(author)) {
+      const std::string display = authornames::displayName(person);
+      const std::string folded = library::fold(sort == Sort::AuthorLast ? library::surnameKey(display) : display);
+      letterGroup(library::foldedGroupInitial(folded), key, label);
+      if (label != letter) continue;
+      const std::string personKey = authornames::matchKey(display);
+      if (personKey.empty() || std::find(seenInBook.begin(), seenInBook.end(), personKey) != seenInBook.end())
+        continue;  // count each book once per person
+      seenInBook.push_back(personKey);
+      auto it =
+          std::find_if(jumpAuthors.begin(), jumpAuthors.end(), [&](const JumpAuthor& a) { return a.key == personKey; });
+      if (it != jumpAuthors.end()) {
+        if (it->count < UINT16_MAX) ++it->count;
+      } else if (jumpAuthors.size() < MAX_JUMP_NAMES) {
+        jumpAuthors.push_back({personKey, display, 1});
+      }
+    }
+  }
+  if (jumpAuthors.empty()) return;
+  const bool bySurname = sort == Sort::AuthorLast;
+  std::sort(jumpAuthors.begin(), jumpAuthors.end(), [bySurname](const JumpAuthor& a, const JumpAuthor& b) {
+    const std::string ka = library::fold(bySurname ? library::surnameKey(a.display) : a.display);
+    const std::string kb = library::fold(bySurname ? library::surnameKey(b.display) : b.display);
+    return ka < kb;
+  });
+  std::vector<std::string> options;
+  options.reserve(jumpAuthors.size());
+  char line[128];
+  for (const auto& a : jumpAuthors) {
+    snprintf(line, sizeof(line), "%s  (%u)", a.display.c_str(), static_cast<unsigned>(a.count));
+    options.emplace_back(line);
+  }
+  actionPopup.show(StrId::STR_LIBRARY_JUMP_TO, options, 0, [this](const int selected) {
+    if (selected >= 0 && selected < static_cast<int>(jumpAuthors.size())) {
+      // Search matches every query word against title and author words in
+      // any order, so "John Wiseman" also finds "Wiseman, John".
+      query = jumpAuthors[selected].display;
+      applyFilter();
+      resetViewport();
+    }
+    std::vector<JumpAuthor>().swap(jumpAuthors);
   });
   requestUpdate();
 }

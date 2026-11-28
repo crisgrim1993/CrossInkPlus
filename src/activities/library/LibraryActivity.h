@@ -169,6 +169,17 @@ class LibraryActivity final : public Activity {
   bool canJumpToGroup() const { return sort != Sort::RecentlyRead && sort != Sort::DateAdded; }
   void openJumpTo();
   void openJumpToNames(int firstRow, int count);
+  // Author sorts: every person whose name starts with `letter`, co-authors
+  // included, with a count of all their books. Picking one filters the list
+  // to that person's books (via the search filter), so a shared book appears
+  // under each of its authors.
+  void openJumpToAuthors(const std::string& letter);
+  struct JumpAuthor {
+    std::string key;      // authornames::matchKey
+    std::string display;  // "First Last"
+    uint16_t count;
+  };
+  std::vector<JumpAuthor> jumpAuthors;
   struct JumpGroup {
     std::string label;
     uint16_t first;
