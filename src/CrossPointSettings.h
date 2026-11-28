@@ -666,7 +666,9 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   char dictionarySdFontFamilyName[64] = "";
   // Zero follows the active reader size.
   uint8_t dictionaryFontPointSize = 0;
-  uint8_t pluginsEnabled = 0;
+  // On by default in CrossInkPlus so Plugins (and the Plugin Hub offer) show on
+  // Home after flashing. Only applies when no saved setting exists.
+  uint8_t pluginsEnabled = 1;
   uint8_t pluginHubPromptHidden = 0;
   // Show hidden files/directories (starting with '.') in the file browser (0 = hidden, 1 = show)
   uint8_t showHiddenFiles = 0;

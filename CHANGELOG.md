@@ -6,6 +6,10 @@
 - Tidy an existing card once with `Settings > System > Files & Cache > Sort My Books`. Reading progress, bookmarks, and favourites follow each book.
 - In Library, Jump to lists every author when sorting by author, co-authors included, and shows all of a person's books, including shared ones.
 
+### Changed
+
+- SD card plugins are on by default, so Plugins and the Plugin Hub appear on Home right after flashing. Turn them off under `Settings > System > Plugins`; a saved choice is kept.
+
 ### Security
 
 - File Transfer's hotspot now uses a WPA2 password. It is created once and kept, shown on screen, and included in the join QR code, so anyone nearby can no longer reach the upload page.
