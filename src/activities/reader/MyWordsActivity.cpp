@@ -21,9 +21,8 @@
 
 namespace fui = freeink::ui;
 
-MyWordsActivity::MyWordsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                             std::string bookCachePath, const char* dictionaryFontFamilyName,
-                                             const uint8_t dictionaryFontPointSize)
+MyWordsActivity::MyWordsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookCachePath,
+                                 const char* dictionaryFontFamilyName, const uint8_t dictionaryFontPointSize)
     : Activity("MyWords", renderer, mappedInput),
       cachePath(std::move(bookCachePath)),
       controller(renderer, mappedInput, *this, cachePath),
@@ -278,7 +277,10 @@ void MyWordsActivity::render(RenderLock&&) {
 
   if (entries.empty()) {
     const int midY = contentTop + (pageHeight - contentTop - UITheme::getButtonHintsReserve(renderer)) / 2;
-    renderer.drawCenteredText(UI_10_FONT_ID, midY, tr(STR_MY_WORDS_EMPTY));
+    const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+    const Rect textArea{safe.x + metrics.contentSidePadding, safe.y, safe.width - metrics.contentSidePadding * 2,
+                        safe.height};
+    UITheme::drawCenteredWrappedTextAtCenter(renderer, textArea, UI_10_FONT_ID, midY, tr(STR_MY_WORDS_EMPTY), 3);
     const auto buttonLabels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, buttonLabels.btn1, buttonLabels.btn2, buttonLabels.btn3, buttonLabels.btn4);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);
