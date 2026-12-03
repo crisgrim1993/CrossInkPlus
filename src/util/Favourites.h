@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <string>
-#include <vector>
 
 // Books the reader has marked as favourites, across the whole SD card.
 //
@@ -26,9 +25,4 @@ class Favourites {
   // Keep a favourite when its book moves (e.g. sorted into an author folder).
   // No-op if oldPath is not a favourite. Returns false on an SD error.
   static bool renamePath(const std::string& oldPath, const std::string& newPath);
-
-  // Sorted path hashes of every favourite (loads the file on first use).
-  static const std::vector<uint64_t>& hashes();
-
-  static size_t count() { return hashes().size(); }
 };

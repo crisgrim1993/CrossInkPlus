@@ -9,7 +9,6 @@
 
 #include "AuthorNames.h"
 #include "BookMoveUtils.h"
-#include "Favourites.h"
 
 namespace BookSorter {
 
@@ -23,6 +22,42 @@ std::string parentOf(const std::string& path) {
 std::string fileNameOf(const std::string& path) {
   const size_t slash = path.find_last_of('/');
   return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+// True when two files hold the same book: equal size, and equal first and last
+// 4 KB. An EPUB is a ZIP whose last bytes are its central directory, which
+// lists every entry's CRC, so matching tails mean matching contents in
+// practice without reading megabytes from the SD card.
+bool sameBookFile(const std::string& a, const std::string& b) {
+  HalFile fa;
+  HalFile fb;
+  if (!Storage.openFileForRead("SORT", a.c_str(), fa)) return false;
+  if (!Storage.openFileForRead("SORT", b.c_str(), fb)) {
+    fa.close();
+    return false;
+  }
+  const size_t size = fa.fileSize();
+  bool same = size > 0 && size == fb.fileSize();
+  // Static: main-loop only, and 2 x 512 bytes is over the stack guideline.
+  static uint8_t bufA[512];
+  static uint8_t bufB[512];
+  constexpr size_t EDGE = 4096;
+  const auto compareFrom = [&](const size_t start, size_t len) {
+    if (!fa.seek(start) || !fb.seek(start)) return false;
+    while (len > 0) {
+      const size_t n = len < sizeof(bufA) ? len : sizeof(bufA);
+      if (fa.read(bufA, n) != static_cast<int>(n) || fb.read(bufB, n) != static_cast<int>(n)) return false;
+      if (memcmp(bufA, bufB, n) != 0) return false;
+      len -= n;
+    }
+    return true;
+  };
+  if (same) same = compareFrom(0, size < EDGE ? size : EDGE);
+  if (same && size > EDGE)
+    same = compareFrom(size > 2 * EDGE ? size - EDGE : EDGE, size > 2 * EDGE ? EDGE : size - EDGE);
+  fa.close();
+  fb.close();
+  return same;
 }
 
 // "book.epub" -> "book (2).epub" ... until a free name is found.
@@ -69,7 +104,7 @@ const std::string* Session::findFolder(const std::string& key) const {
   return nullptr;
 }
 
-Result Session::sortBook(const std::string& path) {
+Result Session::sortBook(const std::string& path, const bool dropDuplicate) {
   Result result;
   result.newPath = path;
   // Only EPUBs carry reliable author metadata; other formats stay put.
@@ -117,6 +152,20 @@ Result Session::sortBook(const std::string& path) {
     folders.push_back({key, folder});
   }
 
+  // The same book sent again (a retried phone upload): keep the filed copy,
+  // which holds the reading progress, instead of adding "Title (2).epub".
+  const std::string existing = destDir + "/" + fileNameOf(path);
+  if (dropDuplicate && Storage.exists(existing.c_str()) && sameBookFile(path, existing)) {
+    if (!Storage.remove(path.c_str())) {
+      LOG_ERR("SORT", "Cannot remove duplicate upload %s", path.c_str());
+    } else {
+      LOG_INF("SORT", "Already have %s; removed the new copy", existing.c_str());
+      result.newPath = existing;
+      result.status = Status::AlreadySorted;
+      return result;
+    }
+  }
+
   std::string dest;
   if (!freeDestination(destDir, fileNameOf(path), dest)) {
     LOG_ERR("SORT", "No free name in %s for %s", destDir.c_str(), path.c_str());
@@ -130,7 +179,6 @@ Result Session::sortBook(const std::string& path) {
     result.status = Status::Failed;
     return result;
   }
-  if (!Favourites::renamePath(path, dest)) LOG_ERR("SORT", "Cannot update favourite for %s", dest.c_str());
   result.newPath = dest;
   result.status = Status::Moved;
   LOG_INF("SORT", "Filed %s under %s", dest.c_str(), folder.c_str());

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "MappedInputManager.h"
 #include "components/TouchHeaderBackButton.h"
@@ -16,6 +17,8 @@
 #include "fontIds.h"
 
 namespace {
+
+constexpr char READ_FOLDER_NAME[] = "Read";  // BookMoveUtils' /Read
 
 std::string joinPath(const std::string& dir, const char* name) {
   return dir == "/" ? std::string("/") + name : dir + "/" + name;
@@ -68,6 +71,9 @@ bool SortBooksActivity::scanCurrentDir() {
     // Hidden entries include /.crosspoint (caches, settings), never touched.
     if (len == 0 || name[0] == '.') continue;
     if (isDir) {
+      // /Read holds finished books ("Move finished books to Read"); filing
+      // them by author would undo that setting.
+      if (currentDir == "/" && strcasecmp(name, READ_FOLDER_NAME) == 0) continue;
       if (!currentDirScanned) dirs.push_back(joinPath(currentDir, name));
       continue;
     }

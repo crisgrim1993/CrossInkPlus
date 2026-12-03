@@ -144,13 +144,14 @@ TEST(ReaderDrawerModel, CatalogOrderAndConditionalRowsMatchTouchDesign) {
 
   const ReaderDrawerCatalog complete = makeReaderDrawerCatalog({true, true, true, true, true, true});
   const auto& more = complete[static_cast<size_t>(ReaderDrawerTab::More)];
-  EXPECT_EQ(more.count, 7);
+  EXPECT_EQ(more.count, 8);
   EXPECT_EQ(more.items[0], ReaderDrawerCatalogItem::Lookup);
   EXPECT_EQ(more.items[1], ReaderDrawerCatalogItem::LookupHistory);
-  EXPECT_EQ(more.items[2], ReaderDrawerCatalogItem::SelectChapter);
-  EXPECT_EQ(more.items[3], ReaderDrawerCatalogItem::GoToPercent);
-  EXPECT_EQ(more.items[4], ReaderDrawerCatalogItem::GoToStablePage);
-  EXPECT_EQ(more.items[5], ReaderDrawerCatalogItem::AutoPageTurn);
+  EXPECT_EQ(more.items[2], ReaderDrawerCatalogItem::MyWords);
+  EXPECT_EQ(more.items[3], ReaderDrawerCatalogItem::SelectChapter);
+  EXPECT_EQ(more.items[4], ReaderDrawerCatalogItem::GoToPercent);
+  EXPECT_EQ(more.items[5], ReaderDrawerCatalogItem::GoToStablePage);
+  EXPECT_EQ(more.items[6], ReaderDrawerCatalogItem::AutoPageTurn);
 
   const auto& location = complete[static_cast<size_t>(ReaderDrawerTab::Location)];
   EXPECT_EQ(location.count, 7);

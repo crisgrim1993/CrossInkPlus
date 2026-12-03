@@ -16,6 +16,7 @@
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointState.h"
+#include "Favourites.h"
 #include "RecentBooksStore.h"
 #include "sync/BookSyncFile.h"
 #include "sync/ProgressBookIterator.h"
@@ -44,7 +45,10 @@ bool getCachePath(const std::string& bookPath, const char* bookType, std::string
   }
   return true;
 }
+// Runs once a book has settled at newPath (moved, renamed, or kept renamed after
+// a failed rollback), so per-path references follow it there.
 void updateSyncAfterRename(const std::string& oldPath, const std::string& newPath) {
+  if (!Favourites::renamePath(oldPath, newPath)) LOG_ERR("BookMove", "Favourite not moved to %s", newPath.c_str());
   BookSyncFile::onRenamed(oldPath, newPath);
   if (FsHelpers::hasEpubExtension(newPath)) {
     ProgressBookIterator::updateMovedPath(newPath, Epub::cachePathForFilePath(newPath, "/.crosspoint"));

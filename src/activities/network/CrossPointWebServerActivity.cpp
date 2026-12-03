@@ -557,7 +557,7 @@ void CrossPointWebServerActivity::takeUploadedBooks() {
     // Books sent to the top level are filed by author; a book sent into a
     // chosen folder stays there.
     if (SETTINGS.autoSortUploads && BookSorter::isTopLevelFolder(parent)) {
-      const auto result = BookSorter::sortBook(path);
+      const auto result = BookSorter::sortUploadedBook(path);
       path = result.newPath;
       title = result.title;
       if (result.status == BookSorter::Status::Moved || result.status == BookSorter::Status::AlreadySorted)

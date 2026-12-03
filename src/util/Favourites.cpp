@@ -134,12 +134,6 @@ bool rewriteLocked(const uint64_t dropHash, const std::string* replacement) {
 
 }  // namespace
 
-const std::vector<uint64_t>& Favourites::hashes() {
-  std::lock_guard<std::mutex> lock(favouritesMutex);
-  loadLocked();
-  return cachedHashes;
-}
-
 bool Favourites::containsHash(const uint64_t pathHash) {
   std::lock_guard<std::mutex> lock(favouritesMutex);
   loadLocked();

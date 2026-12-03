@@ -61,9 +61,8 @@
 #include "KOReaderCredentialStore.h"
 #include "KOReaderSyncActivity.h"
 #include "LookedUpWordsActivity.h"
-#include "MyWordsActivity.h"
-#include "util/MyWords.h"
 #include "MappedInputManager.h"
+#include "MyWordsActivity.h"
 #include "NearbyBookPositionSyncActivity.h"
 #include "PageWordGeometry.h"
 #include "ProgressMapper.h"
@@ -99,6 +98,7 @@
 #include "util/BookCacheUtils.h"
 #include "util/BookMoveUtils.h"
 #include "util/Dictionary.h"
+#include "util/MyWords.h"
 #include "util/ScreenshotUtil.h"
 
 namespace {
@@ -1513,7 +1513,7 @@ BookReaderSettingsData loadBookReaderSettingsFile(const std::string& cachePath,
                                : version == PRE_PUBLISHER_FONTS_READER_SETTINGS_FILE_VERSION   ? (1U << 21) - 1
                                : version == PRE_TEXT_DARKNESS_READER_SETTINGS_FILE_VERSION     ? (1U << 22) - 1
                                : version == PRE_TWO_TONE_AA_READER_SETTINGS_FILE_VERSION       ? (1U << 23) - 1
-                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION       ? (1U << 24) - 1
+                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION ? (1U << 24) - 1
                                                                                          : ALL_READER_SETTING_OVERRIDES;
     ok = readU32(file, overrideMask) && (overrideMask & ~validMask) == 0;
     if (version == PRE_IMAGE_GRAYSCALE_READER_SETTINGS_FILE_VERSION) {
@@ -4430,18 +4430,23 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       break;
     }
     case EpubReaderMenuAction::MY_WORDS: {
-      pauseReadingPaceTimer("my_words");
       const BookReaderSettingsData bookSettings = loadBookReaderSettingsFile(epub->getCachePath());
-      startActivityForResult(std::make_unique<MyWordsActivity>(renderer, mappedInput, epub->getCachePath(),
-                                                               bookSettings.dictionarySdFontFamilyName,
-                                                               bookSettings.dictionaryFontPointSize),
-                             [this, returnToReaderMenu](const ActivityResult&) {
-                               resumeReadingPaceTimer("my_words_return");
-                               if (returnToReaderMenu)
-                                 openReaderMenu();
-                               else
-                                 requestUpdate();
-                             });
+      auto myWords = makeUniqueNoThrow<MyWordsActivity>(renderer, mappedInput, epub->getCachePath(),
+                                                        bookSettings.dictionarySdFontFamilyName,
+                                                        bookSettings.dictionaryFontPointSize);
+      if (!myWords) {
+        LOG_ERR("ERS", "OOM: My Words (%u bytes)", static_cast<unsigned>(sizeof(MyWordsActivity)));
+        requestUpdate();
+        break;
+      }
+      pauseReadingPaceTimer("my_words");
+      startActivityForResult(std::move(myWords), [this, returnToReaderMenu](const ActivityResult&) {
+        resumeReadingPaceTimer("my_words_return");
+        if (returnToReaderMenu)
+          openReaderMenu();
+        else
+          requestUpdate();
+      });
       break;
     }
     case EpubReaderMenuAction::LOOKUP_HISTORY: {

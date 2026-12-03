@@ -143,6 +143,9 @@ class CrossPointWebServer {
   void abortFontUpload();
   void handleUpload(UploadState&) const;
   void handleFontUploadData();
+  // Completed books are queued for File Transfer's sort/open prompt.
+  mutable int uploadedBookCount = 0;
+  void noteUploadedBook(const char*) const { ++uploadedBookCount; }
 };
 struct MappedInputManager {
   enum class Button { Back };

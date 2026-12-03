@@ -1622,9 +1622,15 @@ void SettingsActivity::toggleCurrentSetting() {
       case SettingAction::ClearCache:
         startActivityForResult(std::make_unique<ClearCacheActivity>(renderer, mappedInput), resultHandler);
         break;
-      case SettingAction::SortMyBooks:
-        startActivityForResult(std::make_unique<SortBooksActivity>(renderer, mappedInput), resultHandler);
+      case SettingAction::SortMyBooks: {
+        auto sortBooks = makeUniqueNoThrow<SortBooksActivity>(renderer, mappedInput);
+        if (!sortBooks) {
+          LOG_ERR("SET", "OOM: Sort My Books");
+          break;
+        }
+        startActivityForResult(std::move(sortBooks), resultHandler);
         break;
+      }
       case SettingAction::CheckForUpdates:
         silentRestartToNetwork(NetworkBootTarget::OTA);
         break;

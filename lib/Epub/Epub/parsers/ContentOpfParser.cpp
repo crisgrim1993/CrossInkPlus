@@ -7,6 +7,7 @@
 #include <Utf8.h>
 #include <XmlParserUtils.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 
@@ -372,11 +373,14 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     // EPUB 2 marks roles inline (opf:role="aut"). Without a role the creator
     // counts as an author, which matches how most books are tagged.
     self->creatorIsAuthor = true;
+    const char* creatorId = "";
     for (int i = 0; atts[i]; i += 2) {
       if (isOpfElement(atts[i], "role") && strcasecmp(atts[i + 1], "aut") != 0) self->creatorIsAuthor = false;
+      if (strcmp(atts[i], "id") == 0) creatorId = atts[i + 1];
     }
     if (self->creatorIsAuthor && self->creators.size() < MAX_CREATORS) {
       self->creators.emplace_back();
+      self->creatorIds.emplace_back(creatorId);
       self->creatorSpacePending = false;
       self->creatorTruncated = false;
     } else {
@@ -457,6 +461,7 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     const char* content = nullptr;
     const char* id = nullptr;
     const char* refines = nullptr;
+    bool isRole = false;
 
     for (int i = 0; atts[i]; i += 2) {
       if (strcmp(atts[i], "name") == 0 && strcmp(atts[i + 1], "cover") == 0) {
@@ -477,7 +482,16 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
         id = atts[i + 1];
       } else if (strcmp(atts[i], "refines") == 0) {
         refines = atts[i + 1];
+      } else if (strcmp(atts[i], "property") == 0 && strcmp(atts[i + 1], "role") == 0) {
+        isRole = true;
       }
+    }
+
+    if (isRole && refines && refines[0] == '#' && refines[1] != '\0') {
+      self->roleTarget = refines + 1;
+      self->roleText.clear();
+      self->state = IN_CREATOR_ROLE;
+      return;
     }
 
     if (isCover) {
@@ -658,6 +672,14 @@ void XMLCALL ContentOpfParser::characterData(void* userData, const XML_Char* s, 
     return;
   }
 
+  if (self->state == IN_CREATOR_ROLE) {
+    // Role codes are three letters ("aut", "trl"); anything longer is noise.
+    for (int i = 0; i < len && self->roleText.size() < 16; ++i) {
+      if (s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r') self->roleText.push_back(s[i]);
+    }
+    return;
+  }
+
   if (self->state == IN_BOOK_IDENTIFIER) {
     appendMetadataText(self->identifierText, s, len, self->metadataSpacePending, self->identifierTruncated);
     return;
@@ -715,9 +737,19 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
     return;
   }
 
+  if (self->state == IN_CREATOR_ROLE && isOpfElement(name, "meta")) {
+    if (strcasecmp(self->roleText.c_str(), "aut") != 0 && self->nonAuthorIds.size() < MAX_ROLE_IDS)
+      self->nonAuthorIds.push_back(self->roleTarget);
+    self->state = IN_METADATA;
+    return;
+  }
+
   if (self->state == IN_BOOK_AUTHOR && isDcElement(name, "creator")) {
     self->state = IN_METADATA;
-    if (self->creatorIsAuthor && !self->creators.empty() && self->creators.back().empty()) self->creators.pop_back();
+    if (self->creatorIsAuthor && !self->creators.empty() && self->creators.back().empty()) {
+      self->creators.pop_back();
+      self->creatorIds.pop_back();
+    }
     self->creatorIsAuthor = false;
     return;
   }
@@ -772,6 +804,19 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
   }
 
   if (self->state == IN_METADATA && isOpfElement(name, "metadata")) {
+    // Drop creators an EPUB 3 role meta marked as translator, editor, etc.
+    size_t kept = 0;
+    for (size_t i = 0; i < self->creators.size(); ++i) {
+      const std::string& cid = self->creatorIds[i];
+      if (!cid.empty() &&
+          std::find(self->nonAuthorIds.begin(), self->nonAuthorIds.end(), cid) != self->nonAuthorIds.end())
+        continue;
+      if (kept != i) self->creators[kept] = std::move(self->creators[i]);
+      ++kept;
+    }
+    self->creators.resize(kept);
+    std::vector<std::string>().swap(self->creatorIds);
+    std::vector<std::string>().swap(self->nonAuthorIds);
     // Calibre title and index are one source; do not mix in an EPUB3 index.
     if (self->series.empty()) {
       self->seriesIndex.clear();

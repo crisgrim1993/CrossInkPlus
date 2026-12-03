@@ -395,3 +395,25 @@ TEST(ContentOpfParserMetadata, CapsTheNumberOfSeparateAuthors) {
   ASSERT_EQ(parser.creators.size(), ContentOpfParser::MAX_CREATORS);
   EXPECT_EQ(parser.creators.front(), "Author 0");
 }
+
+TEST(ContentOpfParserMetadata, DropsCreatorsWithEpub3NonAuthorRoles) {
+  const std::string xml =
+      R"(<package xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns="http://www.idpf.org/2007/opf"><metadata>)"
+      R"(<meta refines="#c2" property="role" scheme="marc:relators">trl</meta>)"
+      R"(<dc:creator id="c1">Haruki Murakami</dc:creator>)"
+      R"(<dc:creator id="c2">Jay Rubin</dc:creator>)"
+      R"(<dc:creator id="c3">Second Author</dc:creator>)"
+      R"(<meta refines="#c1" property="role" scheme="marc:relators">aut</meta>)"
+      R"(<meta refines="#c3" property="role" scheme="marc:relators"> aut </meta>)"
+      R"(<dc:creator id="c4">An Editor</dc:creator>)"
+      R"(<meta refines="#c4" property="role">edt</meta>)"
+      R"(</metadata></package>)";
+  ContentOpfParser parser(kEmptyPath, kEmptyPath, xml.size(), nullptr);
+
+  parse(parser, xml);
+
+  // The translator's role meta comes before its creator, the editor's after.
+  ASSERT_EQ(parser.creators.size(), 2u);
+  EXPECT_EQ(parser.creators[0], "Haruki Murakami");
+  EXPECT_EQ(parser.creators[1], "Second Author");
+}

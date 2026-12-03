@@ -24,6 +24,7 @@ class ContentOpfParser final : public Print {
     IN_BOOK_COLLECTION,
     IN_BOOK_COLLECTION_TYPE,
     IN_BOOK_COLLECTION_POSITION,
+    IN_CREATOR_ROLE,
     IN_MANIFEST,
     IN_SPINE,
     IN_GUIDE,
@@ -54,6 +55,15 @@ class ContentOpfParser final : public Print {
   bool creatorIsAuthor = false;
   bool creatorSpacePending = false;
   bool creatorTruncated = false;
+  // EPUB 3 roles: <meta refines="#creatorId" property="role">trl</meta>.
+  // creatorIds runs parallel to `creators`; ids refined to a non-"aut" role
+  // are collected and those creators dropped when </metadata> closes (the
+  // meta may come before or after its creator). Both lists are bounded.
+  static constexpr size_t MAX_ROLE_IDS = 16;
+  std::vector<std::string> creatorIds;
+  std::vector<std::string> nonAuthorIds;
+  std::string roleTarget;
+  std::string roleText;
   bool languageTruncated = false;
   bool identifierTruncated = false;
   std::string identifierText;

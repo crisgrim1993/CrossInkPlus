@@ -28,7 +28,11 @@ struct Result {
 // short string, so even hundreds of authors stay within a few KB.
 class Session {
  public:
-  Result sortBook(const std::string& path);
+  // dropDuplicate: if the author folder already holds an identical file of
+  // the same name, delete `path` and report the existing copy (for uploads,
+  // where a resend would otherwise leave "Title (2).epub"). The tidy leaves
+  // files it did not create alone, so it passes false.
+  Result sortBook(const std::string& path, bool dropDuplicate = false);
 
  private:
   bool loaded = false;
@@ -41,10 +45,11 @@ class Session {
   const std::string* findFolder(const std::string& key) const;
 };
 
-// Sort one book with a fresh session (for a single upload).
-inline Result sortBook(const std::string& path) {
+// Sort one freshly uploaded book with a fresh session; a resent copy of a
+// book that is already filed is dropped in favour of the filed one.
+inline Result sortUploadedBook(const std::string& path) {
   Session session;
-  return session.sortBook(path);
+  return session.sortBook(path, /*dropDuplicate=*/true);
 }
 
 // Uploads into these folders are sorted automatically; a book sent into any
