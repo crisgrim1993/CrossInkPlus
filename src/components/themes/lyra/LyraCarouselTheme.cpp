@@ -165,6 +165,36 @@ void fitMenuLabel(const GfxRenderer& renderer, const char* label, int maxWidth, 
   }
 }
 
+// How tight the carousel stack must be to fit above the icon row. A frame or
+// screen calibration shrinks the usable height, so the stack is tightened in
+// steps: first the percentage joins the reading-time row, then the title
+// shrinks to one line. Depends only on screen geometry, never on the selected
+// book, so cached artwork, touch targets and the live footer always agree.
+struct CarouselPlan {
+  int titleLines;
+  bool mergedFooter;
+  // A one-line title gets a little extra air above the cover.
+  int titleBottomGap() const { return titleLines == 1 ? kTitleBottomGap + 8 : kTitleBottomGap; }
+};
+
+CarouselPlan carouselPlan(const GfxRenderer& renderer, const Rect& rect) {
+  const int footerLine = renderer.getLineHeight(UI_10_FONT_ID);
+  const int titleLine = renderer.getLineHeight(kTitleFontId);
+  // The label above the selected icon is part of what the footer must clear.
+  const int limit = computeMenuLayout(renderer, 1).labelY - 2;
+  const auto bottom = [&](const int titleLines, const bool merged) {
+    const int tileY = std::max(rect.y + kCoverTopPad, rect.y + kTitleTopClearance + titleLine * titleLines +
+                                                          (titleLines == 1 ? kTitleBottomGap + 8 : kTitleBottomGap));
+    const int slotBottom = tileY + kCenterCoverTopInset - kCarouselVerticalLift + kDisplayCenterH;
+    const int footer =
+        footerLine + kFooterLabelToBarGap + kFooterProgressBarHeight + (merged ? 0 : kFooterPercentTopGap + footerLine);
+    return slotBottom + 8 + kDotSize + kFooterTopGap + footer;
+  };
+  if (bottom(2, false) <= limit) return {2, false};
+  if (bottom(2, true) <= limit) return {2, true};
+  return {1, true};
+}
+
 Rect computeCenterCoverSlotRect(const GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks) {
   if (recentBooks.empty()) {
     const int screenW = renderer.getScreenWidth();
@@ -175,9 +205,10 @@ Rect computeCenterCoverSlotRect(const GfxRenderer& renderer, Rect rect, const st
 
   const int screenW = renderer.getScreenWidth();
   const int titleLineHeight = renderer.getLineHeight(kTitleFontId);
-  const int reservedTitleBlockHeight = titleLineHeight * 2;
+  const int reservedTitleBlockHeight = titleLineHeight * carouselPlan(renderer, rect).titleLines;
   const int titleY = rect.y + kTitleTopClearance;
-  const int centerTileY = std::max(rect.y + kCoverTopPad, titleY + reservedTitleBlockHeight + kTitleBottomGap);
+  const int centerTileY = std::max(rect.y + kCoverTopPad,
+                                   titleY + reservedTitleBlockHeight + carouselPlan(renderer, rect).titleBottomGap());
   const int centerDrawY = centerTileY + kCenterCoverTopInset - kCarouselVerticalLift;
   const int centerX = (screenW - kDisplayCenterW) / 2;
   return Rect{centerX, centerDrawY, kDisplayCenterW, kDisplayCenterH};
@@ -372,13 +403,14 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
   const int screenW = renderer.getScreenWidth();
   const int textMaxWidth = std::min(screenW - 40, kCenterCoverMaxW + 40);
   const auto titleLines =
-      renderer.wrappedText(renderer.filenameFontId(kTitleFontId), recentBooks[centerIdx].title.c_str(), textMaxWidth, 2,
-                           EpdFontFamily::BOLD);
+      renderer.wrappedText(renderer.filenameFontId(kTitleFontId), recentBooks[centerIdx].title.c_str(), textMaxWidth,
+                           carouselPlan(renderer, rect).titleLines, EpdFontFamily::BOLD);
   const int titleLineHeight = renderer.getLineHeight(renderer.filenameFontId(kTitleFontId));
   const int titleBlockHeight = titleLineHeight * static_cast<int>(titleLines.size());
-  const int reservedTitleBlockHeight = titleLineHeight * 2;
+  const int reservedTitleBlockHeight = titleLineHeight * carouselPlan(renderer, rect).titleLines;
   const int titleY = rect.y + kTitleTopClearance;
-  const int centerTileY = std::max(rect.y + kCoverTopPad, titleY + reservedTitleBlockHeight + kTitleBottomGap);
+  const int centerTileY = std::max(rect.y + kCoverTopPad,
+                                   titleY + reservedTitleBlockHeight + carouselPlan(renderer, rect).titleBottomGap());
   const int sideMaxHeight = std::max(kNearSideInnerH, kNearSideOuterH);
   const Rect centerCoverSlotRect = computeCenterCoverSlotRect(renderer, rect, recentBooks);
   const int centerDrawY = centerCoverSlotRect.y;
@@ -576,27 +608,40 @@ void LyraCarouselTheme::drawReadingProgress(GfxRenderer& renderer, Rect rect,
   const int footerWidth = std::min(footerMaxWidth, centerCoverRect.width);
   const int footerX = centerCoverRect.x + (centerCoverRect.width - footerWidth) / 2;
 
+  // Tight layouts put the percentage on the reading-time row instead of under the bar.
+  const bool mergedFooter = hasStats && hasProgress && carouselPlan(renderer, rect).mergedFooter;
+  char progressLabel[16] = "";
+  int progressLabelW = 0;
+  if (hasProgress) {
+    snprintf(progressLabel, sizeof(progressLabel), "%.0f%%", std::clamp(progressPercent, 0.0f, 100.0f));
+    progressLabelW = renderer.getTextWidth(footerLabelFontId, progressLabel, EpdFontFamily::REGULAR);
+  }
+
   if (hasStats) {
     char buf[48];
     formatCompactReadingTime(stats->totalReadingSeconds, buf, sizeof(buf));
-    const auto timeLabel = renderer.truncatedText(footerLabelFontId, buf, footerWidth, EpdFontFamily::REGULAR);
+    const int timeMaxWidth = mergedFooter ? std::max(0, footerWidth - progressLabelW - 8) : footerWidth;
+    const auto timeLabel = renderer.truncatedText(footerLabelFontId, buf, timeMaxWidth, EpdFontFamily::REGULAR);
     renderer.drawText(footerLabelFontId, footerX, infoY, timeLabel.c_str(), true, EpdFontFamily::REGULAR);
+    if (mergedFooter) {
+      renderer.drawText(footerLabelFontId, footerX + footerWidth - progressLabelW, infoY, progressLabel, true,
+                        EpdFontFamily::REGULAR);
+    }
   }
 
   if (hasProgress) {
     const int progressBarY = infoY + (hasStats ? footerLabelLineHeight + kFooterLabelToBarGap : 0);
     const float clampedProgress = std::clamp(progressPercent, 0.0f, 100.0f);
     const int filledWidth = std::clamp(static_cast<int>((clampedProgress / 100.0f) * footerWidth), 0, footerWidth);
-    char progressLabel[16];
-    snprintf(progressLabel, sizeof(progressLabel), "%.0f%%", clampedProgress);
     renderer.fillRectDither(footerX, progressBarY, footerWidth, kFooterProgressBarHeight, Color::LightGray);
     if (filledWidth > 0) {
       renderer.fillRect(footerX, progressBarY, filledWidth, kFooterProgressBarHeight, true);
     }
-    const int progressLabelW = renderer.getTextWidth(footerLabelFontId, progressLabel, EpdFontFamily::REGULAR);
-    const int progressLabelY = progressBarY + kFooterProgressBarHeight + kFooterPercentTopGap;
-    renderer.drawText(footerLabelFontId, footerX + footerWidth - progressLabelW, progressLabelY, progressLabel, true,
-                      EpdFontFamily::REGULAR);
+    if (!mergedFooter) {
+      const int progressLabelY = progressBarY + kFooterProgressBarHeight + kFooterPercentTopGap;
+      renderer.drawText(footerLabelFontId, footerX + footerWidth - progressLabelW, progressLabelY, progressLabel, true,
+                        EpdFontFamily::REGULAR);
+    }
   }
 }
 

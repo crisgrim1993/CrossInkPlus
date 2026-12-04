@@ -261,6 +261,7 @@ device model and build.
   - "Lyra Extended" - Lyra, but displays 3 books instead of 1 on the **[Home Screen](#31-home-screen)**
   - "Lyra Carousel" - A carousel-based Lyra home layout
   - "RoundedRaff" - A rounded theme with additional visual styling (button devices only)
+  - "Cover" (button devices only) - The current book's cover fills Home and fades to white, with the title and progress on a label and a looping row of icon cards. Left and Right move along the cards, Select opens one, Read opens your book, and holding Back shows your next recent book
   - "Cover Grid" (supported devices, such as Sticky and X4 Pro) - Shows the current book and up to six additional book covers; tap a cover to open that book
 
   Themes that show reading stats hide those stats while **Track Reading Stats** is off.

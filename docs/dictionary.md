@@ -194,7 +194,7 @@ The history screen shows the 50 most recent entries. You can go back through up 
 
 My Words is your personal list of words learned while reading, kept across all your books.
 
-1. Look up a word. On the definition screen, press **Right** (**+ My Words**). The hint changes to **Saved**.
+1. Look up a word. On the definition screen, press **Right** (**+ Words**). The hint changes to **Saved**.
 2. Choose **My Words** on the Home screen, or from the reader menu while reading, to see your list. Newest words come first, each with the book it came from and the date. The header shows how many words you have saved in total.
 3. Select a word and press **Confirm** to see its definition again.
 4. To remove a word, long-press **Confirm** on it, then press **Confirm** again to delete.

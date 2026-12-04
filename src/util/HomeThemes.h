@@ -11,7 +11,7 @@ struct Entry {
   uint8_t value;
   StrId name;
 };
-constexpr int MAX_THEMES = 8;
+constexpr int MAX_THEMES = 10;
 
 // Fills out (capacity MAX_THEMES) and returns how many themes are available.
 int available(Entry* out);

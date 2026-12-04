@@ -38,6 +38,7 @@
 #include "ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "components/UITheme.h"
+#include "components/themes/cover/CoverTheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
@@ -343,6 +344,10 @@ bool isDashboardTheme() {
 }
 
 bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
+
+bool isCoverTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::FULL_COVER;
+}
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -656,8 +661,10 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
       static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
   const bool isMinimal = isMinimalTheme();
   const bool isDashboard = isDashboardTheme();
-  const Rect homeCover = isDashboard ? DashboardTheme::getHomeCoverRect(renderer)
-                                     : (isMinimal ? MinimalTheme::getHomeCoverRect(renderer) : Rect{});
+  const bool isCover = isCoverTheme();
+  const Rect homeCover = isCover       ? CoverTheme::getHomeCoverRect(renderer)
+                         : isDashboard ? DashboardTheme::getHomeCoverRect(renderer)
+                                       : (isMinimal ? MinimalTheme::getHomeCoverRect(renderer) : Rect{});
   const size_t recentBookCount = recentBooks.size();
   // Home only loads kMaxCachedBooks recents; fixed storage avoids an aborting std::vector allocation on low heap.
   std::array<char, kMaxCachedBooks> bookUpdated{};
@@ -736,7 +743,7 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
         // Non-carousel: generate the active theme's thumbnail size.
         const bool supportsExactHomeThumb =
             FsHelpers::hasEpubExtension(book.path) || FsHelpers::hasXtcExtension(book.path);
-        const bool useExactHomeThumb = (isDashboard || isMinimal) && supportsExactHomeThumb;
+        const bool useExactHomeThumb = (isDashboard || isMinimal || isCover) && supportsExactHomeThumb;
         // Never pass fully clipped bounds to converters: zero dimensions select
         // their default thumbnail size instead of the layout's image size.
         if (useExactHomeThumb && (homeCover.width <= 0 || homeCover.height <= 0)) continue;
@@ -824,7 +831,7 @@ void HomeActivity::onEnter() {
   carouselCoverTouchDownWasSelected = false;
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
-  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
+  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction() || isCoverTheme();
   backPressSeen = false;
   minimalMenuIndex = 0;
   minimalHomeNavIndex = -1;
@@ -895,6 +902,14 @@ void HomeActivity::onEnter() {
     }
     coverGridUi->begin(recentBooks, hasPlugins, gridHasContinueReading,
                        gridHasContinueReading ? loadRecentBookProgress(recentBooks.front()) : -1.0f);
+  } else if (isCoverTheme()) {
+    // Cards are indexed from zero; returning from a card re-selects it.
+    selectorIndex = 0;
+    if (initialMenuItem != HomeMenuItem::NONE) {
+      const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+      const int cardIndex = findMenuActionIndex(cards, homeActionForInitialMenuItem(initialMenuItem));
+      if (cardIndex >= 0) selectorIndex = cardIndex;
+    }
   } else if (initialMenuItem != HomeMenuItem::NONE) {
     const bool includeContinueReading = metrics.homeContinueReadingInMenu && !recentBooks.empty();
     const auto menuItems =
@@ -1427,6 +1442,97 @@ void HomeActivity::loop() {
     });
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this, &cycleBand] {
       cycleBand(static_cast<int>(recentBooks.size()), 4 + hasPlugins, 1);
+    });
+    return;
+  }
+
+  if (isCoverTheme()) {
+    // Cards: Left/Right move through a looping row, Select opens the card,
+    // Read opens the book. Holding Select changes theme; holding Back shows the
+    // next recent book.
+    const int releasedFrontButton = mappedInput.getReleasedFrontButton();
+    if (minimalSuppressInitialFrontRelease) {
+      if (releasedFrontButton >= 0) {
+        minimalSuppressInitialFrontRelease = false;
+        return;
+      }
+      if (isAnyFrontButtonPressed(mappedInput)) return;
+      minimalSuppressInitialFrontRelease = false;
+    }
+    if (homeBookSwapLongPressHandled) {
+      if (releasedFrontButton == HalGPIO::BTN_BACK || !mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK)) {
+        homeBookSwapLongPressHandled = false;
+      }
+      return;
+    }
+    if (mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM) &&
+        mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
+      mappedInput.suppressNextConfirmRelease();
+      switchToNextTheme();
+      return;
+    }
+    if (canSwapHomeBook() && mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK) &&
+        mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
+      homeBookSwapLongPressHandled = true;
+      showNextRecentBookOnHome();
+      return;
+    }
+
+    const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    const int cardCount = static_cast<int>(cards.size());
+    if (cardCount <= 0) return;
+    selectorIndex = std::clamp(selectorIndex, 0, cardCount - 1);
+
+    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) backPressSeen = true;
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back) && backPressSeen && !recentBooks.empty()) {
+      onContinueReading();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      switch (cards[selectorIndex].action) {
+        case HomeMenuAction::BrowseFiles:
+          onFileBrowserOpen();
+          break;
+        case HomeMenuAction::Library:
+          onLibraryOpen();
+          break;
+        case HomeMenuAction::Plugins:
+          onPluginsOpen();
+          break;
+        case HomeMenuAction::ReadingStats:
+          onReadingStatsOpen();
+          break;
+        case HomeMenuAction::Bookmarks:
+          onSavedItemsOpen();
+          break;
+        case HomeMenuAction::FileTransfer:
+          onFileTransferOpen();
+          break;
+        case HomeMenuAction::MyWords:
+          onMyWordsOpen();
+          break;
+        case HomeMenuAction::Theme:
+          onThemePickerOpen();
+          break;
+        case HomeMenuAction::Favourites:
+          activityManager.goToLibrary(/*favourites=*/true);
+          break;
+        case HomeMenuAction::Settings:
+          onSettingsOpen();
+          break;
+        case HomeMenuAction::ContinueReading:
+          onContinueReading();
+          break;
+      }
+      return;
+    }
+    buttonNavigator.onNext([this, cardCount] {
+      selectorIndex = ButtonNavigator::nextIndex(selectorIndex, cardCount);
+      requestUpdate();
+    });
+    buttonNavigator.onPrevious([this, cardCount] {
+      selectorIndex = ButtonNavigator::previousIndex(selectorIndex, cardCount);
+      requestUpdate();
     });
     return;
   }
@@ -2125,6 +2231,45 @@ void HomeActivity::render(RenderLock&&) {
     if (!recentsLoaded && !recentsLoading && loadCoverGridThumbnails()) {
       coverGridUi->refreshCoverPaths();
       requestUpdate();
+    }
+    return;
+  }
+
+  if (isCoverTheme()) {
+    renderer.clearScreen();
+    const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    const int cardCount = static_cast<int>(cards.size());
+    selectorIndex = std::clamp(selectorIndex, 0, std::max(0, cardCount - 1));
+
+    // The cover and its fade (everything above the card row) are cached as one
+    // block; the label, header and cards are drawn live on top.
+    const int screenW = renderer.getScreenWidth();
+    coverRectX = 0;
+    coverRectY = 0;
+    coverRectW = screenW;
+    coverRectH = CoverTheme::cacheHeight(renderer);
+    bool bufferRestored = coverBufferStored && restoreCoverBuffer();
+    GUI.drawRecentBookCover(renderer, Rect{0, 0, screenW, renderer.getScreenHeight()}, recentBooks, 0, coverRendered,
+                            coverBufferStored, bufferRestored, std::bind(&HomeActivity::storeCoverBuffer, this),
+                            hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent,
+                            &globalStats, nullptr);
+
+    // Clock and battery sit on a clean strip so they read over any cover.
+    const Rect header = UITheme::getHeaderRect(renderer, metrics.homeTopPadding);
+    renderer.fillRect(0, 0, screenW, std::max(header.y + header.height, safe.y + 36), false);
+    GUI.drawHeader(renderer, header, nullptr);
+
+    GUI.drawButtonMenu(
+        renderer, Rect{}, cardCount, selectorIndex, [&cards](int index) { return cards[index].label; },
+        [&cards](int index) { return cards[index].icon; });
+    const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_SELECT), tr(STR_DIR_LEFT),
+                                              tr(STR_DIR_RIGHT));
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    displayHomeBuffer();
+
+    if (!recentsLoaded && !recentsLoading) {
+      recentsLoading = true;
+      loadRecentCovers(metrics.homeCoverHeight);
     }
     return;
   }

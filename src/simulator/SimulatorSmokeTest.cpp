@@ -2990,7 +2990,7 @@ namespace {
 constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
                                           CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
                                           CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::MINIMAL,
-                                          CrossPointSettings::DASHBOARD};
+                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::FULL_COVER};
 
 enum class SmokeStep : uint8_t {
   Start,
@@ -3040,6 +3040,8 @@ enum class SmokeStep : uint8_t {
   FrontlightLayoutRendered,
   ThemeHome,
   HomeGallery,
+  HomeGalleryCards,
+  HomeGalleryCardsCapture,
   HomeGalleryPicker,
   ThemeSettings,
   ThemeReturned,
@@ -3497,6 +3499,7 @@ class SimulatorSmokeTest {
   uint32_t aboutSnapshotUptime = 0;
   unsigned homeThemePass = 0;
   unsigned homeGalleryPass = 0;
+  unsigned homeGalleryCards = 0;
   unsigned calibrationPhase = 0;
   unsigned receiveFolderPhase = 0;
   unsigned receiveFolderPass = 0;
@@ -9999,8 +10002,20 @@ class SimulatorSmokeTest {
         if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_GALLERY")) {
           // Capture a fresh Home for every theme this device offers (design review aid).
           if (const char* book = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK")) {
-            RECENT_BOOKS.addOrUpdateBook(book, "The Lion and the Unicorn", "George Orwell", {},
+            const char* galleryTitle = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_TITLE");
+            const char* galleryAuthor = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_AUTHOR");
+            RECENT_BOOKS.addOrUpdateBook(book, galleryTitle ? galleryTitle : "The Lion and the Unicorn",
+                                         galleryAuthor ? galleryAuthor : "George Orwell", {},
                                          RecentBook::CoverState::Unknown);
+            // Give the book progress and reading time, as on a real device, so
+            // every theme's progress footer is part of the captured layout.
+            const std::string cachePath = Epub::resolveCachePathForFilePath(book, "/.crosspoint");
+            Storage.mkdir(cachePath.c_str());
+            RecentBookProgress::saveCachedEpubPercent(cachePath, 3.0f);
+            BookReadingStats demo;
+            demo.sessionCount = 1;
+            demo.totalReadingSeconds = 90;
+            if (!demo.save(cachePath)) LOG_ERR("SMOKE", "Cannot seed demo reading stats");
           }
           if (const char* frame = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_FRAME")) {
             // Host BMP copied onto the simulated card, then chosen as the Home frame.
@@ -11346,6 +11361,36 @@ class SimulatorSmokeTest {
         break;
       }
 
+      case SmokeStep::HomeGalleryCards: {
+        static constexpr int kPresses[] = {1, 3, 6};  // cumulative: the last one wraps round the row
+        if (homeGalleryCards >= sizeof(kPresses) / sizeof(kPresses[0])) {
+          activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
+          queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+          break;
+        }
+        const int count = kPresses[homeGalleryCards] - (homeGalleryCards ? kPresses[homeGalleryCards - 1] : 0);
+        inputScript.clear();
+        for (int i = 0; i < count; ++i) {
+          inputScript.push_back(press(MappedInputManager::Button::Right));
+          inputScript.push_back(release(MappedInputManager::Button::Right));
+          inputScript.push_back(render("Cover next card", 6));
+        }
+        scriptIndex = 0;
+        inputCompletionStep = SmokeStep::HomeGalleryCardsCapture;
+        step = SmokeStep::ReaderInput;
+        break;
+      }
+
+      case SmokeStep::HomeGalleryCardsCapture: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen((std::string("cover-cards-") + std::to_string(homeGalleryCards)).c_str());
+        }
+        ++homeGalleryCards;
+        step = SmokeStep::HomeGalleryCards;
+        break;
+      }
+
       case SmokeStep::HomeGalleryPicker: {
         {
           RenderLock lock;
@@ -11357,15 +11402,16 @@ class SimulatorSmokeTest {
 
       case SmokeStep::HomeGallery: {
         static const char* const names[] = {"classic",       "lyra",    "lyra-extended", "roundedraff",
-                                            "lyra-carousel", "minimal", "dashboard"};
+                                            "lyra-carousel", "minimal", "dashboard",     "cover"};
         {
           RenderLock lock;
           const bool framed = HomeFrame::current()[0] != '\0';
           captureStatusBarScreen((std::string(framed ? "framed-" : "home-") + names[homeGalleryPass]).c_str());
         }
         if (++homeGalleryPass >= sizeof(kHomeGalleryThemes)) {
-          activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
-          queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+          // The last theme is Cover: press through its card row, then show the picker.
+          homeGalleryCards = 0;
+          step = SmokeStep::HomeGalleryCards;
           break;
         }
         SETTINGS.uiTheme = kHomeGalleryThemes[homeGalleryPass];

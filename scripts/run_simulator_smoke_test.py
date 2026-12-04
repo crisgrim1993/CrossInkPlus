@@ -513,6 +513,10 @@ def run_smoke(args: argparse.Namespace) -> int:
             env["CROSSINK_SIMULATOR_SMOKE_HOME_SWIPE"] = "1"
         if args.home_gallery:
             env["CROSSINK_SIMULATOR_SMOKE_HOME_GALLERY"] = "1"
+            if args.home_title:
+                env["CROSSINK_SIMULATOR_SMOKE_HOME_TITLE"] = args.home_title
+            if args.home_author:
+                env["CROSSINK_SIMULATOR_SMOKE_HOME_AUTHOR"] = args.home_author
             if args.home_frame:
                 env["CROSSINK_SIMULATOR_SMOKE_HOME_FRAME"] = str(Path(args.home_frame).resolve())
         if args.home_themes:
@@ -714,6 +718,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--interval-layout", action="store_true", help="Check interval picker spacing and touch targets in all rotations and UI scales; captures via --about-captures")
     parser.add_argument("--menu-orientation", action="store_true", help="Check physical menu labels/actions in all rotations independently of reader preferences; captures via --about-captures")
     parser.add_argument("--home-swipe", action="store_true", help="Check bottom-edge Home swipes, ordinary list swipes, and reader menu gestures on touch devices")
+    parser.add_argument("--home-title", help="Book title shown during --home-gallery")
+    parser.add_argument("--home-author", help="Book author shown during --home-gallery")
     parser.add_argument("--home-frame", help="Frame BMP shown around Home during --home-gallery")
     parser.add_argument("--home-gallery", action="store_true", help="Capture a fresh Home for each theme; use with --status-bar-captures")
     parser.add_argument("--home-themes", action="store_true", help="Compare drawer theme changes with fresh Home renders (X4 Pro)")
