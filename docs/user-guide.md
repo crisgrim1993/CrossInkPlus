@@ -114,7 +114,9 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 
 ### 3.1 Home Screen
 
-The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats** and **Bookmarks**/**Clippings** (when there is something to show), **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**. To start reading, see **[Reading Mode](#4-reading-mode)**.
+The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats** and **Bookmarks**/**Clippings** (when there is something to show), **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**.
+
+**Themes and frames:** choose **Theme** in the Home menu to pick any UI theme, and a decorative **Frame** for Home. Hold **Select** on Home to jump to the next theme; hold **Back** to show your next recent book. Frames are 528×792 black-and-white BMP files in `/frames/` on the SD card. White pixels are see-through, and artwork must stay within 30 pixels of the screen edge. A number at the start of the name sets the order and is hidden, so `03 Ovals.bmp` appears as **Ovals**. To start reading, see **[Reading Mode](#4-reading-mode)**.
 
 To add extra services, open **Home > Plugins**. Plugins are on by default;
 turn them off under **Settings > System > Plugins**. See [Plugins](./sd-plugins.md) for Plugin Hub, manual

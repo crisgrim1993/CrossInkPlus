@@ -32,7 +32,9 @@
 #include "SilentRestart.h"
 #include "StatsUploadSmokeTest.h"
 #include "UpstreamFeatureSmokeTest.h"
+#include "activities/home/ThemePickerActivity.h"
 #include "util/DictionaryRegistry.h"
+#include "util/HomeFrame.h"
 #include "util/ImageDisplayMode.h"
 #include "util/WordSelectNavigator.h"
 #if CROSSINK_SCALABLE_FONTS
@@ -2985,6 +2987,11 @@ struct ReaderMenuOrientationSmokeTest {
 
 namespace {
 
+constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
+                                          CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
+                                          CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::MINIMAL,
+                                          CrossPointSettings::DASHBOARD};
+
 enum class SmokeStep : uint8_t {
   Start,
   HomeReaderReader,
@@ -3032,6 +3039,8 @@ enum class SmokeStep : uint8_t {
   FrontlightLayout,
   FrontlightLayoutRendered,
   ThemeHome,
+  HomeGallery,
+  HomeGalleryPicker,
   ThemeSettings,
   ThemeReturned,
   ThemeFresh,
@@ -3487,6 +3496,7 @@ class SimulatorSmokeTest {
   std::vector<uint8_t> releaseNotesHintStrip;
   uint32_t aboutSnapshotUptime = 0;
   unsigned homeThemePass = 0;
+  unsigned homeGalleryPass = 0;
   unsigned calibrationPhase = 0;
   unsigned receiveFolderPhase = 0;
   unsigned receiveFolderPass = 0;
@@ -9986,6 +9996,31 @@ class SimulatorSmokeTest {
           break;
         }
 
+        if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_GALLERY")) {
+          // Capture a fresh Home for every theme this device offers (design review aid).
+          if (const char* book = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK")) {
+            RECENT_BOOKS.addOrUpdateBook(book, "The Lion and the Unicorn", "George Orwell", {},
+                                         RecentBook::CoverState::Unknown);
+          }
+          if (const char* frame = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_FRAME")) {
+            // Host BMP copied onto the simulated card, then chosen as the Home frame.
+            const std::filesystem::path source(frame);
+            std::filesystem::create_directories("fs_/frames");
+            for (const auto& entry : std::filesystem::directory_iterator(source.parent_path())) {
+              if (entry.path().extension() == ".bmp")
+                std::filesystem::copy_file(entry.path(), std::filesystem::path("fs_/frames") / entry.path().filename(),
+                                           std::filesystem::copy_options::overwrite_existing);
+            }
+            if (!HomeFrame::set(source.filename().string().c_str())) fail("Cannot choose gallery frame");
+          }
+          homeGalleryPass = 0;
+          SETTINGS.uiTheme = kHomeGalleryThemes[0];
+          UITheme::getInstance().reload();
+          activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
+          queueStep("Home gallery", SmokeStep::HomeGallery, 40);
+          break;
+        }
+
         if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_THEMES")) {
           if (!mappedInputManager.hasHomeKey() || !mappedInputManager.hasTouchHardware())
             fail("Home theme regression requires the X4 Pro simulator");
@@ -11308,6 +11343,35 @@ class SimulatorSmokeTest {
 #else
         fail("Frontlight layout regression requires the X4 Pro simulator");
 #endif
+        break;
+      }
+
+      case SmokeStep::HomeGalleryPicker: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("theme-picker");
+        }
+        LOG_INF("SMOKE", "Simulator smoke test passed: Home gallery captured");
+        std::_Exit(0);
+      }
+
+      case SmokeStep::HomeGallery: {
+        static const char* const names[] = {"classic",       "lyra",    "lyra-extended", "roundedraff",
+                                            "lyra-carousel", "minimal", "dashboard"};
+        {
+          RenderLock lock;
+          const bool framed = HomeFrame::current()[0] != '\0';
+          captureStatusBarScreen((std::string(framed ? "framed-" : "home-") + names[homeGalleryPass]).c_str());
+        }
+        if (++homeGalleryPass >= sizeof(kHomeGalleryThemes)) {
+          activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
+          queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+          break;
+        }
+        SETTINGS.uiTheme = kHomeGalleryThemes[homeGalleryPass];
+        UITheme::getInstance().reload();
+        activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
+        queueStep("Home gallery", SmokeStep::HomeGallery, 40);
         break;
       }
 

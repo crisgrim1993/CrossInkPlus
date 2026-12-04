@@ -7,10 +7,13 @@
 - In Library, Jump to lists every author when sorting by author, co-authors included, and shows all of a person's books, including shared ones.
 - Mark books as favourites. Hold Confirm on a book in Library or Browse Files and choose `Add to Favourites`, then open `Favourites` from Home, or sort Library by `Favourites`, to see just those books.
 - Get around large libraries faster without typing. In Library, hold Left or Right to jump to the previous or next letter, author initial, series, or genre. Choose `Jump to` in the Library menu to pick a letter, then an author, series, or genre, from a list with book counts.
+- Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
+- Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ My Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 
 ### Changed
 
+- My Words has its own icon in the Home menu.
 - SD card plugins are on by default, so Plugins and the Plugin Hub appear on Home right after flashing. Turn them off under `Settings > System > Plugins`; a saved choice is kept.
 
 ### Security

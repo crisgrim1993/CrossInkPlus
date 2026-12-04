@@ -35,12 +35,15 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
+#include "util/HomeThemes.h"
 
 namespace {
 constexpr uint32_t CAROUSEL_CACHE_MAGIC = 0x43434152;  // "CCAR"
@@ -52,6 +55,7 @@ constexpr char CAROUSEL_CACHE_TMP_PATH[] = "/.crosspoint/home_carousel_cache.tmp
 constexpr uint32_t CAROUSEL_FRAME_MIN_FREE_AFTER_ALLOC = 64U * 1024U;
 constexpr uint32_t CAROUSEL_FRAME_MIN_MAX_ALLOC_AFTER_ALLOC = 24U * 1024U;
 constexpr unsigned long HOME_BOOK_SWAP_LONG_PRESS_MS = 1000;
+constexpr unsigned long HOME_THEME_LONG_PRESS_MS = 1000;
 constexpr int HOME_BOOK_SWAP_RECENT_COUNT = 2;
 
 enum class HomeMenuAction {
@@ -65,6 +69,7 @@ enum class HomeMenuAction {
   Settings,
   MyWords,
   Favourites,
+  Theme,
 };
 
 struct HomeMenuEntry {
@@ -74,9 +79,9 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  // Up to 10 entries with every optional item enabled (Continue Reading,
+  // Up to 11 entries with every optional item enabled (Continue Reading,
   // Browse Files, Library, Favourites, Plugins, Reading Stats, Bookmarks, My
-  // Words, File Transfer, Settings); two spare. Themes page the menu when it
+  // Words, File Transfer, Theme, Settings); one spare. Themes page the menu when it
   // overflows.
   static constexpr int kCapacity = 12;
   std::array<HomeMenuEntry, kCapacity> entries{};
@@ -254,9 +259,10 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (hasBookmarks || hasClippings) {
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
-  items.push({tr(STR_MY_WORDS), Text, HomeMenuAction::MyWords});
+  items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
 }
 
@@ -284,9 +290,10 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
-  items.push({tr(STR_MY_WORDS), Text, HomeMenuAction::MyWords});
+  items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
+  items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
   return items;
 }
 
@@ -393,6 +400,8 @@ void buildCarouselCacheKey(const std::vector<RecentBook>& recentBooks, const Gfx
   // headers and menus are drawn live, so reading cannot invalidate this cache.
   key += SETTINGS.screenInverted ? "dark:1" : "dark:0";
   key += "safe-home:1";
+  key += "frame:";
+  key += HomeFrame::current();
   for (const auto edge : renderer.getViewableInsets().edges) key += static_cast<char>(edge);
   // Artwork positions follow the global header's reserved space.
   if (SETTINGS.displayStatusBarTextSize != 0) {
@@ -1185,6 +1194,7 @@ bool HomeActivity::allocateCarouselFrameSlots(int targetFrameCount) {
 }
 
 void HomeActivity::renderCarouselFrameToCurrentBuffer(int bookIdx) {
+  const HomeFrame::InsetScope frameInsets(renderer);
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int homeTop = metrics.homeTopPadding + UITheme::getHeaderRect(renderer, 0).y - metrics.topPadding;
@@ -1326,6 +1336,7 @@ int HomeActivity::chooseCarouselEvictionSlot(int centerIdx, int bookCount, std::
 }
 
 void HomeActivity::preRenderCarouselFrames() {
+  const HomeFrame::InsetScope frameInsets(renderer);
   const int bookCount = static_cast<int>(recentBooks.size());
   if (bookCount == 0) return;
 
@@ -1479,6 +1490,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::MyWords:
             onMyWordsOpen();
             break;
+          case HomeMenuAction::Theme:
+            onThemePickerOpen();
+            break;
           case HomeMenuAction::Favourites:
             activityManager.goToLibrary(/*favourites=*/true);
             break;
@@ -1555,6 +1569,14 @@ void HomeActivity::loop() {
         break;
       case MappedInputManager::SwipeDir::None:
         break;
+    }
+
+    // Hold the Select/Menu button: next theme. The new Home ignores the
+    // still-held button's release (minimalSuppressInitialFrontRelease).
+    if (mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM) &&
+        mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
+      switchToNextTheme();
+      return;
     }
 
     if (canSwapHomeBook() && mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK) &&
@@ -1693,6 +1715,31 @@ void HomeActivity::loop() {
     backPressSeen = true;
   }
 
+  // Hold Select/Menu: next theme. Hold Back: next recent book (as on Minimal
+  // and Dashboard). Checked before Back's release opens the current book.
+  if (homeBookSwapLongPressHandled) {
+    if (!mappedInput.isPressed(MappedInputManager::Button::Back)) {
+      homeBookSwapLongPressHandled = false;
+    }
+    return;
+  }
+
+  if (!carouselTouchOnly && mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
+      mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
+    // The rebuilt Home must not treat this release as "open the selection".
+    mappedInput.suppressNextConfirmRelease();
+    switchToNextTheme();
+    return;
+  }
+
+  if (!isCarousel && canSwapHomeBook() && mappedInput.isPressed(MappedInputManager::Button::Back) &&
+      mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
+    homeBookSwapLongPressHandled = true;
+    backPressSeen = false;
+    showNextRecentBookOnHome();
+    return;
+  }
+
   // Minimal and Dashboard already returned through their dedicated home
   // interaction path above. On other themes, Back opens the most recent book.
   // Requiring a press observed on Home ignores the stale release that can
@@ -1729,6 +1776,9 @@ void HomeActivity::loop() {
       case HomeMenuAction::MyWords:
         onMyWordsOpen();
         break;
+      case HomeMenuAction::Theme:
+        onThemePickerOpen();
+        break;
       case HomeMenuAction::Favourites:
         activityManager.goToLibrary(/*favourites=*/true);
         break;
@@ -1754,20 +1804,6 @@ void HomeActivity::loop() {
 
     activateHomeMenuAction(menuItems[menuSelectedIndex].action);
   };
-
-  if (homeBookSwapLongPressHandled) {
-    if (!mappedInput.isPressed(MappedInputManager::Button::Confirm)) {
-      homeBookSwapLongPressHandled = false;
-    }
-    return;
-  }
-
-  if (!isCarousel && canSwapHomeBook() && mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
-      mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
-    homeBookSwapLongPressHandled = true;
-    showNextRecentBookOnHome();
-    return;
-  }
 
   if (static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA &&
       mappedInput.hasTouch() && canSwapHomeBook() && mappedInput.wasSwipe() == MappedInputManager::SwipeDir::Left) {
@@ -2060,10 +2096,14 @@ void HomeActivity::render(RenderLock&&) {
 
   invalidatePolarityMismatchedCaches();
 
+  // A chosen frame reserves its edge like screen calibration, so every
+  // theme lays out inside it; the frame itself is stamped last.
+  const HomeFrame::InsetScope frameInsets(renderer);
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int homeTop = metrics.homeTopPadding + UITheme::getHeaderRect(renderer, 0).y - metrics.topPadding;
   const auto displayHomeBuffer = [this] {
+    HomeFrame::draw(renderer);
     renderer.displayBuffer(initialRefreshMode);
     initialRefreshMode = HalDisplay::FAST_REFRESH;
   };
@@ -2272,6 +2312,7 @@ void HomeActivity::render(RenderLock&&) {
 }
 
 void HomeActivity::renderCarouselFrame(int bookIdx, int slotIdx) {
+  const HomeFrame::InsetScope frameInsets(renderer);
   if (slotIdx < 0 || slotIdx >= kCarouselFrameCount) {
     LOG_ERR("HOME", "carousel: invalid frame slot %d", slotIdx);
     return;
@@ -2392,6 +2433,28 @@ void HomeActivity::onMyWordsOpen() {
     return;
   }
   startActivityForResult(std::move(myWords), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void HomeActivity::onThemePickerOpen() {
+  auto picker = makeUniqueNoThrow<ThemePickerActivity>(renderer, mappedInput);
+  if (!picker) {
+    LOG_ERR("HOME", "OOM: theme picker (%u bytes)", static_cast<unsigned>(sizeof(ThemePickerActivity)));
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+    // A new theme or frame changes every layout cache Home holds: start fresh.
+    if (result.isCancelled) {
+      requestUpdate();
+    } else {
+      activityManager.goHome();
+    }
+  });
+}
+
+void HomeActivity::switchToNextTheme() {
+  HomeThemes::apply(HomeThemes::next(SETTINGS.uiTheme));
+  activityManager.goHome();
 }
 
 void HomeActivity::onSavedItemsOpen() {

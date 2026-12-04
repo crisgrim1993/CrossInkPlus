@@ -80,6 +80,8 @@ const freeink::Icon* LyraTheme::iconForName(UIIcon icon, uint32_t size) {
         return &icon_lyra_library_24;
       case UIIcon::Plugins:
         return &icon_puzzle_24;
+      case UIIcon::Words:
+        return &icon_case_sensitive_24;
       default:
         return nullptr;
     }
@@ -107,6 +109,10 @@ const freeink::Icon* LyraTheme::iconForName(UIIcon icon, uint32_t size) {
         return &icon_wifi_32;
       case UIIcon::Hotspot:
         return &icon_radio_tower_32;
+      case UIIcon::Image:
+        return &icon_image_32;
+      case UIIcon::Words:
+        return &icon_case_sensitive_32;
       default:
         return nullptr;
     }
