@@ -513,6 +513,8 @@ def run_smoke(args: argparse.Namespace) -> int:
             env["CROSSINK_SIMULATOR_SMOKE_HOME_SWIPE"] = "1"
         if args.home_gallery:
             env["CROSSINK_SIMULATOR_SMOKE_HOME_GALLERY"] = "1"
+            if args.home_books:
+                env["CROSSINK_SIMULATOR_SMOKE_HOME_BOOKS"] = args.home_books
             if args.home_title:
                 env["CROSSINK_SIMULATOR_SMOKE_HOME_TITLE"] = args.home_title
             if args.home_author:
@@ -718,6 +720,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--interval-layout", action="store_true", help="Check interval picker spacing and touch targets in all rotations and UI scales; captures via --about-captures")
     parser.add_argument("--menu-orientation", action="store_true", help="Check physical menu labels/actions in all rotations independently of reader preferences; captures via --about-captures")
     parser.add_argument("--home-swipe", action="store_true", help="Check bottom-edge Home swipes, ordinary list swipes, and reader menu gestures on touch devices")
+    parser.add_argument("--home-books", help="host.epub|Title|Author;... recent books for --home-gallery (first is newest)")
     parser.add_argument("--home-title", help="Book title shown during --home-gallery")
     parser.add_argument("--home-author", help="Book author shown during --home-gallery")
     parser.add_argument("--home-frame", help="Frame BMP shown around Home during --home-gallery")

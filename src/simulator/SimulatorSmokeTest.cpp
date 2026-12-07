@@ -33,9 +33,12 @@
 #include "StatsUploadSmokeTest.h"
 #include "UpstreamFeatureSmokeTest.h"
 #include "activities/home/ThemePickerActivity.h"
+#include "activities/reader/MyWordsActivity.h"
 #include "util/DictionaryRegistry.h"
+#include "util/Favourites.h"
 #include "util/HomeFrame.h"
 #include "util/ImageDisplayMode.h"
+#include "util/MyWords.h"
 #include "util/WordSelectNavigator.h"
 #if CROSSINK_SCALABLE_FONTS
 #include <HalScalableFont.h>
@@ -3042,6 +3045,9 @@ enum class SmokeStep : uint8_t {
   HomeGallery,
   HomeGalleryCards,
   HomeGalleryCardsCapture,
+  HomeGalleryMyWords,
+  HomeGalleryLibrary,
+  HomeGalleryFiles,
   HomeGalleryPicker,
   ThemeSettings,
   ThemeReturned,
@@ -3500,6 +3506,7 @@ class SimulatorSmokeTest {
   unsigned homeThemePass = 0;
   unsigned homeGalleryPass = 0;
   unsigned homeGalleryCards = 0;
+  bool homeGalleryLibraryShown = false;
   unsigned calibrationPhase = 0;
   unsigned receiveFolderPhase = 0;
   unsigned receiveFolderPass = 0;
@@ -10001,7 +10008,41 @@ class SimulatorSmokeTest {
 
         if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_GALLERY")) {
           // Capture a fresh Home for every theme this device offers (design review aid).
-          if (const char* book = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK")) {
+          if (const char* list = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_BOOKS")) {
+            // "host.epub|Title|Author;..." — the first entry is the most recent. Each book
+            // gets progress and reading time so Home shows what a used device shows.
+            std::vector<std::array<std::string, 3>> entries;
+            std::string rest(list);
+            size_t pos = 0;
+            while (pos < rest.size()) {
+              size_t end = rest.find(';', pos);
+              if (end == std::string::npos) end = rest.size();
+              const std::string item = rest.substr(pos, end - pos);
+              const size_t a = item.find('|');
+              const size_t b = item.find('|', a == std::string::npos ? 0 : a + 1);
+              if (a != std::string::npos && b != std::string::npos)
+                entries.push_back({item.substr(0, a), item.substr(a + 1, b - a - 1), item.substr(b + 1)});
+              pos = end + 1;
+            }
+            std::filesystem::create_directories("fs_/books");
+            static constexpr float kProgress[] = {33.0f, 12.0f, 68.0f, 5.0f, 90.0f, 40.0f};
+            for (size_t i = entries.size(); i-- > 0;) {
+              const std::filesystem::path host(entries[i][0]);
+              std::filesystem::copy_file(host, std::filesystem::path("fs_/books") / host.filename(),
+                                         std::filesystem::copy_options::overwrite_existing);
+              const std::string path = "/books/" + host.filename().string();
+              RECENT_BOOKS.addOrUpdateBook(path, entries[i][1], entries[i][2], {}, RecentBook::CoverState::Unknown);
+              const std::string cachePath = Epub::resolveCachePathForFilePath(path, "/.crosspoint");
+              Storage.mkdir(cachePath.c_str());
+              RecentBookProgress::saveCachedEpubPercent(cachePath, kProgress[i % 6]);
+              BookReadingStats demo;
+              demo.sessionCount = 3;
+              demo.totalReadingSeconds = 3600 + 900 * static_cast<uint32_t>(i);
+              demo.estimatedTimeLeftSeconds = 2 * 3600 + 1800 - 1200 * static_cast<uint32_t>(i % 3);
+              if (!demo.save(cachePath)) LOG_ERR("SMOKE", "Cannot seed demo reading stats");
+              if (i == 0) Favourites::toggle(path);
+            }
+          } else if (const char* book = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK")) {
             const char* galleryTitle = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_TITLE");
             const char* galleryAuthor = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_AUTHOR");
             RECENT_BOOKS.addOrUpdateBook(book, galleryTitle ? galleryTitle : "The Lion and the Unicorn",
@@ -11364,8 +11405,13 @@ class SimulatorSmokeTest {
       case SmokeStep::HomeGalleryCards: {
         static constexpr int kPresses[] = {1, 3, 6};  // cumulative: the last one wraps round the row
         if (homeGalleryCards >= sizeof(kPresses) / sizeof(kPresses[0])) {
-          activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
-          queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+          // My Words with a few saved words, then the Library, then the picker.
+          MyWords::setActiveBook("The Lighthouse Keeper");
+          for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
+          MyWords::clearActiveBook();
+          activityManager.replaceActivity(
+              std::make_unique<MyWordsActivity>(renderer, mappedInputManager, std::string{}));
+          queueStep("My Words", SmokeStep::HomeGalleryMyWords, 12);
           break;
         }
         const int count = kPresses[homeGalleryCards] - (homeGalleryCards ? kPresses[homeGalleryCards - 1] : 0);
@@ -11388,6 +11434,55 @@ class SimulatorSmokeTest {
         }
         ++homeGalleryCards;
         step = SmokeStep::HomeGalleryCards;
+        break;
+      }
+
+      case SmokeStep::HomeGalleryMyWords: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("my-words");
+        }
+        activityManager.goToLibrary();
+        queueStep("Library", SmokeStep::HomeGalleryLibrary, 90);
+        break;
+      }
+
+      case SmokeStep::HomeGalleryLibrary: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen(homeGalleryLibraryShown ? "favourites" : "library");
+        }
+        if (!homeGalleryLibraryShown) {
+          homeGalleryLibraryShown = true;
+          activityManager.goToLibrary(/*favourites=*/true);
+          queueStep("Favourites", SmokeStep::HomeGalleryLibrary, 90);
+          break;
+        }
+        // What a phone upload leaves behind: books filed under /Books/<Author>/.
+        for (const auto& [file, author, title] : {std::tuple<const char*, const char*, const char*>{
+                                                      "lighthouse.epub", "A. M. Hollis", "The Lighthouse Keeper"},
+                                                  {"fieldguide.epub", "Wren Calloway", "A Field Guide to Quiet"},
+                                                  {"saltember.epub", "Rafael Ortega", "Salt & Ember"},
+                                                  {"orchard.epub", "June Alder", "Notes from the Orchard"}}) {
+          const std::filesystem::path from = std::filesystem::path("fs_/books") / file;
+          if (!std::filesystem::exists(from)) continue;
+          const std::filesystem::path dir = std::filesystem::path("fs_/Books") / author;
+          std::filesystem::create_directories(dir);
+          std::filesystem::copy_file(from, dir / (std::string(title) + ".epub"),
+                                     std::filesystem::copy_options::overwrite_existing);
+        }
+        activityManager.goToFileBrowser("/Books");
+        queueStep("Books folder", SmokeStep::HomeGalleryFiles, 90);
+        break;
+      }
+
+      case SmokeStep::HomeGalleryFiles: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("file-browser");
+        }
+        activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
+        queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
         break;
       }
 

@@ -4,8 +4,8 @@
 
 class GfxRenderer;
 
-// Cover theme: the current book's cover fills Home and fades to white towards
-// the bottom, with the title on a label and a looping row of icon cards.
+// Cover theme: the current book's cover is the background of Home, with the
+// title on a label and a looping row of icon cards floating over it.
 namespace CoverMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
@@ -20,10 +20,10 @@ constexpr ThemeMetrics values = [] {
 
 class CoverTheme : public LyraTheme {
  public:
-  // The cover is generated at the full physical screen size.
+  // The cover is the page background: the whole screen, or the area inside the frame border.
   static Rect getHomeCoverRect(const GfxRenderer& renderer);
-  // Height of the cover and fade region Home may cache (everything above the card row).
-  static int cacheHeight(const GfxRenderer& renderer);
+  // Clock and battery on a white pill so they read over any cover.
+  void drawStatus(const GfxRenderer& renderer) const;
 
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,

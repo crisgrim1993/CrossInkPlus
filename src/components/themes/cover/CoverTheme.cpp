@@ -20,6 +20,7 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/listIcons.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
 
 namespace {
 constexpr int kCardGap = 8;
@@ -38,15 +39,12 @@ constexpr int kPlatePad = 14;
 constexpr int kPlateGap = 12;
 constexpr int kPlateRadius = 8;
 constexpr int kBarHeight = 6;
-constexpr int kFadeSpanPercent = 40;  // share of the screen height the fade takes
 
 struct Layout {
   Rect safe;
   int cardsY;       // top of an unselected card
   int dotsY;        // top of the position dots
   int plateBottom;  // label bottom edge (fixed; its top depends on the title)
-  int fadeStart;
-  int fadeEnd;
 };
 
 int plateHeight(const GfxRenderer& renderer, const int titleLines) {
@@ -64,8 +62,6 @@ Layout layoutFor(const GfxRenderer& renderer) {
   l.dotsY = bottom - kDotSize - 6;
   l.cardsY = l.dotsY - 12 - kCardHeight;
   l.plateBottom = l.cardsY - kSelectedRaise - kPlateGap;
-  l.fadeEnd = l.plateBottom - plateHeight(renderer, 2) + 10;
-  l.fadeStart = std::max(0, l.fadeEnd - (renderer.getScreenHeight() * kFadeSpanPercent) / 100);
   return l;
 }
 
@@ -110,26 +106,6 @@ void drawCoverPlaceholder(const GfxRenderer& renderer, const RecentBook& book, c
     renderer.drawText(fontId, layout.safe.x + (layout.safe.width - w) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
     y += lineHeight;
   }
-}
-
-// Dissolve whatever is on screen to white between y0 and y1 with an ordered
-// pattern, so the already-dithered cover thins out evenly instead of being
-// cut off. Everything below y1 is cleared.
-void fadeToWhite(const GfxRenderer& renderer, const int y0, const int y1) {
-  static constexpr uint8_t kBayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
-  const int width = renderer.getScreenWidth();
-  const int height = renderer.getScreenHeight();
-  const int span = std::max(1, y1 - y0);
-  for (int y = std::max(0, y0); y < std::min(y1, height); ++y) {
-    const float t = static_cast<float>(y - y0) / span;
-    const int level = static_cast<int>(t * t * (3.0f - 2.0f * t) * 16.0f + 0.5f);
-    if (level <= 0) continue;
-    const uint8_t* row = kBayer[y & 3];
-    for (int x = 0; x < width; ++x) {
-      if (row[x & 3] < level) renderer.drawPixel(x, y, false);
-    }
-  }
-  if (y1 < height) renderer.fillRect(0, std::max(0, y1), width, height - std::max(0, y1), false);
 }
 
 void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBook& book, const BookReadingStats* stats,
@@ -195,10 +171,31 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
 }  // namespace
 
 Rect CoverTheme::getHomeCoverRect(const GfxRenderer& renderer) {
-  return Rect{0, 0, renderer.getScreenWidth(), renderer.getScreenHeight()};
+  const int width = renderer.getScreenWidth();
+  const int height = renderer.getScreenHeight();
+  // With a frame the picture fits inside its border; otherwise it fills the screen.
+  if (HomeFrame::current()[0] != '\0') {
+    const int inset = HomeFrame::INSET;
+    return Rect{inset, inset, std::max(0, width - 2 * inset), std::max(0, height - 2 * inset)};
+  }
+  return Rect{0, 0, width, height};
 }
 
-int CoverTheme::cacheHeight(const GfxRenderer& renderer) { return layoutFor(renderer).cardsY; }
+void CoverTheme::drawStatus(const GfxRenderer& renderer) const {
+  const Rect cover = getHomeCoverRect(renderer);
+  const Rect header = UITheme::getHeaderRect(renderer, 0);
+  const int rowHeight = renderer.getLineHeight(SMALL_FONT_ID);
+  const int row = UITheme::getTopStatusBarY(renderer);
+  constexpr int kPillMargin = -2;  // reaches just under the frame so the battery icon is not clipped
+  const int pillH = rowHeight + 12;
+  // Centre the pill on the status text row, without riding up over the frame.
+  const int y = std::max(cover.y, row + rowHeight / 2 - pillH / 2);
+  const int x = cover.x + kPillMargin;
+  const int w = std::max(0, cover.width - 2 * kPillMargin);
+  renderer.fillRoundedRect(x, y, w, pillH, pillH / 2, Color::White);
+  renderer.drawRoundedRect(x, y, w, pillH, 1, pillH / 2, true);
+  drawDisplayStatusBar(renderer, header.y);
+}
 
 void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const std::vector<RecentBook>& recentBooks,
                                      int /*selectorIndex*/, bool& coverRendered, bool& coverBufferStored,
@@ -217,7 +214,6 @@ void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const
 
   if (!coverRendered) {
     if (!drawCoverBitmap(renderer, book, getHomeCoverRect(renderer))) drawCoverPlaceholder(renderer, book, layout);
-    fadeToWhite(renderer, layout.fadeStart, layout.fadeEnd);
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }
@@ -280,6 +276,8 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
 
   // Position dots: one per card.
   const int dotsW = buttonCount * kDotSize + (buttonCount - 1) * kDotGap;
+  renderer.fillRoundedRect(layout.safe.x + (layout.safe.width - dotsW) / 2 - 10, layout.dotsY - 5, dotsW + 20,
+                           kDotSize + 10, 8, Color::White);
   int dotX = layout.safe.x + (layout.safe.width - dotsW) / 2;
   for (int i = 0; i < buttonCount; ++i) {
     if (i == selected) {

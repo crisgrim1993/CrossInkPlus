@@ -2241,23 +2241,20 @@ void HomeActivity::render(RenderLock&&) {
     const int cardCount = static_cast<int>(cards.size());
     selectorIndex = std::clamp(selectorIndex, 0, std::max(0, cardCount - 1));
 
-    // The cover and its fade (everything above the card row) are cached as one
-    // block; the label, header and cards are drawn live on top.
+    // The cover is cached as one block; the status pill, label and cards are drawn live on top.
     const int screenW = renderer.getScreenWidth();
-    coverRectX = 0;
-    coverRectY = 0;
-    coverRectW = screenW;
-    coverRectH = CoverTheme::cacheHeight(renderer);
+    const Rect coverArea = CoverTheme::getHomeCoverRect(renderer);
+    coverRectX = coverArea.x;
+    coverRectY = coverArea.y;
+    coverRectW = coverArea.width;
+    coverRectH = coverArea.height;
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
     GUI.drawRecentBookCover(renderer, Rect{0, 0, screenW, renderer.getScreenHeight()}, recentBooks, 0, coverRendered,
                             coverBufferStored, bufferRestored, std::bind(&HomeActivity::storeCoverBuffer, this),
                             hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent,
                             &globalStats, nullptr);
 
-    // Clock and battery sit on a clean strip so they read over any cover.
-    const Rect header = UITheme::getHeaderRect(renderer, metrics.homeTopPadding);
-    renderer.fillRect(0, 0, screenW, std::max(header.y + header.height, safe.y + 36), false);
-    GUI.drawHeader(renderer, header, nullptr);
+    static_cast<const CoverTheme&>(GUI).drawStatus(renderer);
 
     GUI.drawButtonMenu(
         renderer, Rect{}, cardCount, selectorIndex, [&cards](int index) { return cards[index].label; },
