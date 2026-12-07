@@ -115,6 +115,7 @@ class HomeActivity final : public Activity {
   void onReadingStatsOpen();
   void onSavedItemsOpen();
   void onMyWordsOpen();
+  void onShortsOpen();
   void onThemePickerOpen();
   void switchToNextTheme();
 

@@ -35,6 +35,7 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "ShortsActivity.h"
 #include "ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "components/UITheme.h"
@@ -71,6 +72,7 @@ enum class HomeMenuAction {
   MyWords,
   Favourites,
   Theme,
+  Shorts,
 };
 
 struct HomeMenuEntry {
@@ -80,11 +82,11 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  // Up to 11 entries with every optional item enabled (Continue Reading,
+  // Up to 12 entries with every optional item enabled (Continue Reading,
   // Browse Files, Library, Favourites, Plugins, Reading Stats, Bookmarks, My
-  // Words, File Transfer, Theme, Settings); one spare. Themes page the menu when it
+  // Words, Shorts, File Transfer, Theme, Settings); one spare. Themes page the menu when it
   // overflows.
-  static constexpr int kCapacity = 12;
+  static constexpr int kCapacity = 13;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -261,6 +263,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
   items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
+  items.push({tr(STR_SHORTS), Book, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
@@ -292,6 +295,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
   items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
+  items.push({tr(STR_SHORTS), Book, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
@@ -1511,6 +1515,9 @@ void HomeActivity::loop() {
         case HomeMenuAction::MyWords:
           onMyWordsOpen();
           break;
+        case HomeMenuAction::Shorts:
+          onShortsOpen();
+          break;
         case HomeMenuAction::Theme:
           onThemePickerOpen();
           break;
@@ -1595,6 +1602,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::MyWords:
             onMyWordsOpen();
+            break;
+          case HomeMenuAction::Shorts:
+            onShortsOpen();
             break;
           case HomeMenuAction::Theme:
             onThemePickerOpen();
@@ -1881,6 +1891,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::MyWords:
         onMyWordsOpen();
+        break;
+      case HomeMenuAction::Shorts:
+        onShortsOpen();
         break;
       case HomeMenuAction::Theme:
         onThemePickerOpen();
@@ -2575,6 +2588,16 @@ void HomeActivity::onMyWordsOpen() {
     return;
   }
   startActivityForResult(std::move(myWords), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void HomeActivity::onShortsOpen() {
+  auto shorts = makeUniqueNoThrow<ShortsActivity>(renderer, mappedInput);
+  if (!shorts) {
+    LOG_ERR("HOME", "OOM: shorts activity (%u bytes)", static_cast<unsigned>(sizeof(ShortsActivity)));
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(shorts), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void HomeActivity::onThemePickerOpen() {

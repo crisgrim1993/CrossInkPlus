@@ -32,6 +32,7 @@
 #include "SilentRestart.h"
 #include "StatsUploadSmokeTest.h"
 #include "UpstreamFeatureSmokeTest.h"
+#include "activities/home/ShortsActivity.h"
 #include "activities/home/ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "util/DictionaryRegistry.h"
@@ -3048,6 +3049,7 @@ enum class SmokeStep : uint8_t {
   HomeGalleryMyWords,
   HomeGalleryLibrary,
   HomeGalleryFiles,
+  HomeGalleryShorts,
   HomeGalleryPicker,
   ThemeSettings,
   ThemeReturned,
@@ -11480,6 +11482,16 @@ class SimulatorSmokeTest {
         {
           RenderLock lock;
           captureStatusBarScreen("file-browser");
+        }
+        activityManager.replaceActivity(std::make_unique<ShortsActivity>(renderer, mappedInputManager));
+        queueStep("Shorts", SmokeStep::HomeGalleryShorts, 120);
+        break;
+      }
+
+      case SmokeStep::HomeGalleryShorts: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("shorts");
         }
         activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
         queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
