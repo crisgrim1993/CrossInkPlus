@@ -2994,7 +2994,8 @@ namespace {
 constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
                                           CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
                                           CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::MINIMAL,
-                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::FULL_COVER};
+                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::FULL_COVER,
+                                          CrossPointSettings::QUIET};
 
 enum class SmokeStep : uint8_t {
   Start,
@@ -11509,7 +11510,8 @@ class SimulatorSmokeTest {
 
       case SmokeStep::HomeGallery: {
         static const char* const names[] = {"classic",       "lyra",    "lyra-extended", "roundedraff",
-                                            "lyra-carousel", "minimal", "dashboard",     "cover"};
+                                            "lyra-carousel", "minimal", "dashboard",     "cover",
+                                            "quiet"};
         {
           RenderLock lock;
           const bool framed = HomeFrame::current()[0] != '\0';

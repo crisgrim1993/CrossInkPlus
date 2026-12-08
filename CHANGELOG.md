@@ -10,10 +10,13 @@
 - New `Cover` theme (button devices): your current book's cover is the background of Home (inside the frame, if you use one), with its title, author and progress on a label and a looping row of icon cards floating over it, and the clock and battery on a pill at the top for Browse Files, Library, Favourites, Plugins, Reading Stats, My Words, File Transfer, Theme and Settings. Choose it under `Settings > UI Theme` or `Home > Theme`.
 - Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
 - Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
+- New `Quiet` theme (button devices): a plain white page with your current book's cover fitted above its title, author and progress, and the looping icon-card row below. It is meant for decorative frames, shrinking to whatever room a frame leaves. Choose it under `Settings > UI Theme` or `Home > Theme`.
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Left/Down, or tap) for another, Right to open the book. Browsing passages never changes where you are in a book. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 
 ### Fixed
+- The settings list reserves exactly the room it needs, instead of growing to twice that on every boot, which frees a little memory.
+- Decorative frames of any thickness now work. Home measures how far a frame's artwork reaches in from each edge and lays every theme out inside the clear area, instead of assuming 30 pixels. With a thick frame the four button hints stay at the real buttons and are drawn over the frame, so they are no longer squeezed together.
 
 - Lyra Extended no longer starts its covers from the screen's left edge when a frame or screen calibration narrows Home, so they stay clear of the border.
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.

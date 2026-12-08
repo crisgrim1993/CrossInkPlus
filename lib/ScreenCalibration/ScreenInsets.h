@@ -8,6 +8,8 @@
 struct ScreenInsets {
   static constexpr uint8_t MAX_INSET = 32;
   static constexpr uint8_t MAX_CORNER = 96;
+  // Runtime-only ceiling for a Home frame's clear area. Saved calibration stays within MAX_INSET.
+  static constexpr uint8_t MAX_FRAME_INSET = 176;
 #if defined(FREEINK_DEVICE_STICKY) && FREEINK_DEVICE_STICKY
   std::array<uint8_t, 4> edges{{0, 0, 0, 0}};  // Top, right, bottom, left.
 #else
@@ -37,6 +39,10 @@ struct ScreenInsets {
   constexpr bool valid() const {
     return edges[0] <= MAX_INSET && edges[1] <= MAX_INSET && edges[2] <= MAX_INSET && edges[3] <= MAX_INSET &&
            cornerInsets[0] <= MAX_CORNER && cornerInsets[1] <= MAX_CORNER;
+  }
+  constexpr bool fitsFrame() const {
+    return edges[0] <= MAX_FRAME_INSET && edges[1] <= MAX_FRAME_INSET && edges[2] <= MAX_FRAME_INSET &&
+           edges[3] <= MAX_FRAME_INSET && cornerInsets[0] <= MAX_CORNER && cornerInsets[1] <= MAX_CORNER;
   }
   bool operator==(const ScreenInsets& other) const {
     return edges == other.edges && cornerInsets == other.cornerInsets;

@@ -4,6 +4,7 @@
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <cctype>
@@ -15,6 +16,11 @@ namespace {
 // One small cached choice; Home reads it on every render.
 char chosen[MAX_NAME] = "";
 bool loaded = false;
+
+// Insets measured for `measuredFor`; recomputed when the choice changes.
+Insets measured;
+char measuredFor[MAX_NAME] = "";
+bool haveMeasured = false;
 
 bool isFrameFileName(const char* name, const size_t len) {
   if (len < 5 || len >= MAX_NAME || name[0] == '.') return false;
@@ -51,6 +57,7 @@ const char* current() {
 bool set(const char* fileName) {
   load();
   const size_t len = fileName ? std::strlen(fileName) : 0;
+  haveMeasured = false;
   if (len == 0) {
     chosen[0] = '\0';
     if (Storage.exists(CHOICE_PATH) && !Storage.remove(CHOICE_PATH)) {
@@ -106,17 +113,157 @@ std::string displayName(const std::string& fileName) {
   return name.empty() ? fileName : name;
 }
 
+namespace {
+// Largest rectangle around the screen centre that the artwork leaves clear.
+// Walks rows outward from the middle, keeping the left/right bounds that every
+// accepted row allows, and stops a direction when the clear width would fall
+// under 55% of the screen (so a corner ornament or hanging bauble narrows the
+// area but a solid band ends it).
+bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
+  char path[sizeof("/frames/") + MAX_NAME];
+  std::snprintf(path, sizeof(path), "%s/%s", DIR, name);
+  HalFile file;
+  if (!Storage.openFileForRead("FRM", path, file)) return false;
+  Bitmap bitmap(file);
+  const int width = renderer.getScreenWidth();
+  const int height = renderer.getScreenHeight();
+  bool ok = bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() == width && bitmap.getHeight() == height;
+  // Two int16 bounds per row plus one packed row; ~3.5 KB, freed on return.
+  const size_t rowBytes = static_cast<size_t>(bitmap.getRowBytes());
+  const size_t packedBytes = static_cast<size_t>((width + 3) / 4);
+  auto bounds = ok ? makeUniqueNoThrow<int16_t[]>(static_cast<size_t>(height) * 2) : nullptr;
+  auto row = ok ? makeUniqueNoThrow<uint8_t[]>(rowBytes + packedBytes) : nullptr;
+  if (!bounds || !row) {
+    if (ok) LOG_ERR("FRM", "OOM measuring frame");
+    file.close();
+    return false;
+  }
+  int16_t* leftBound = bounds.get();            // first free x, scanning left from the centre
+  int16_t* rightBound = bounds.get() + height;  // first dark x, scanning right from the centre
+  const int centre = width / 2;
+  for (int fileRow = 0; fileRow < height && ok; ++fileRow) {
+    if (bitmap.readNextRow(row.get() + rowBytes, row.get()) != BmpReaderError::Ok) {
+      ok = false;
+      break;
+    }
+    const int y = bitmap.isTopDown() ? fileRow : height - 1 - fileRow;
+    const uint8_t* packed = row.get() + rowBytes;
+    const auto dark = [packed](const int x) { return ((packed[x >> 2] >> (6 - 2 * (x & 3))) & 3) < 2; };
+    int left = 0;
+    for (int x = centre; x >= 0; --x) {
+      if (dark(x)) {
+        left = x + 1;
+        break;
+      }
+    }
+    int right = width;
+    for (int x = centre; x < width; ++x) {
+      if (dark(x)) {
+        right = x;
+        break;
+      }
+    }
+    leftBound[y] = static_cast<int16_t>(left);
+    rightBound[y] = static_cast<int16_t>(right);
+  }
+  file.close();
+  if (!ok) return false;
+
+  const int minWidth = width * 55 / 100;
+  const int mid = height / 2;
+  int left = leftBound[mid];
+  int right = rightBound[mid];
+  if (right - left < minWidth) return false;
+  int top = mid;
+  int bottom = mid;
+  bool up = true;
+  bool down = true;
+  for (int up_y = mid - 1, down_y = mid + 1; up || down; --up_y, ++down_y) {
+    if (up) {
+      const int nl = std::max<int>(left, leftBound[std::max(up_y, 0)]);
+      const int nr = std::min<int>(right, rightBound[std::max(up_y, 0)]);
+      if (up_y < 0 || nr - nl < minWidth) {
+        up = false;
+      } else {
+        left = nl;
+        right = nr;
+        top = up_y;
+      }
+    }
+    if (down) {
+      const int nl = std::max<int>(left, leftBound[std::min(down_y, height - 1)]);
+      const int nr = std::min<int>(right, rightBound[std::min(down_y, height - 1)]);
+      if (down_y >= height || nr - nl < minWidth) {
+        down = false;
+      } else {
+        left = nl;
+        right = nr;
+        bottom = down_y;
+      }
+    }
+  }
+  // A few pixels of breathing room, but leave thin frames exactly as before.
+  const auto edge = [](const int clear) {
+    const int value = clear > INSET ? clear + 6 : INSET;
+    return static_cast<uint8_t>(std::min<int>(value, ScreenInsets::MAX_FRAME_INSET));
+  };
+  out.top = edge(top);
+  out.right = edge(width - right);
+  out.bottom = edge(height - 1 - bottom);
+  out.left = edge(left);
+  LOG_INF("FRM", "Frame %s clear area insets T%u R%u B%u L%u", name, out.top, out.right, out.bottom, out.left);
+  return true;
+}
+}  // namespace
+
+namespace {
+// Outermost InsetScope only: the calibration the frame was widened from.
+int scopeDepth = 0;
+ScreenInsets calibration;
+bool thickFrame = false;
+}  // namespace
+
+bool hintsIgnoreFrame() { return scopeDepth > 0 && thickFrame; }
+
+const ScreenInsets& hintInsets(const GfxRenderer& renderer) {
+  return hintsIgnoreFrame() ? calibration : renderer.getViewableInsets();
+}
+
+Insets insets(const GfxRenderer& renderer) {
+  const char* name = current();
+  if (name[0] == '\0') return Insets{};
+  if (!haveMeasured || std::strcmp(measuredFor, name) != 0) {
+    Insets result;  // all INSET unless measuring succeeds
+    if (!measureInsets(renderer, name, result)) result = Insets{};
+    measured = result;
+    std::strncpy(measuredFor, name, sizeof(measuredFor) - 1);
+    measuredFor[sizeof(measuredFor) - 1] = '\0';
+    haveMeasured = true;
+  }
+  return measured;
+}
+
 InsetScope::InsetScope(GfxRenderer& renderer) : renderer(renderer), saved(renderer.getViewableInsets()) {
   if (current()[0] == '\0') return;
+  const Insets frame = insets(renderer);
   ScreenInsets widened = saved;
-  for (auto& edge : widened.edges) edge = std::max(edge, INSET);
-  if (!widened.valid()) return;
+  widened.edges[0] = std::max(widened.edges[0], frame.top);
+  widened.edges[1] = std::max(widened.edges[1], frame.right);
+  widened.edges[2] = std::max(widened.edges[2], frame.bottom);
+  widened.edges[3] = std::max(widened.edges[3], frame.left);
+  if (!widened.fitsFrame()) return;
   renderer.setViewableInsets(widened);
   active = true;
+  if (scopeDepth++ == 0) {
+    calibration = saved;
+    thickFrame = frame.top > INSET || frame.right > INSET || frame.bottom > INSET || frame.left > INSET;
+  }
 }
 
 InsetScope::~InsetScope() {
-  if (active) renderer.setViewableInsets(saved);
+  if (!active) return;
+  --scopeDepth;
+  renderer.setViewableInsets(saved);
 }
 
 bool draw(GfxRenderer& renderer) {

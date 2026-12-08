@@ -269,7 +269,7 @@ class GfxRenderer {
   void getOrientedViewableTRBL(int* outTop, int* outRight, int* outBottom, int* outLeft) const;
   const ScreenInsets& getViewableInsets() const { return viewableInsets; }
   void setViewableInsets(const ScreenInsets& insets) {
-    if (insets.valid()) viewableInsets = insets;
+    if (insets.fitsFrame()) viewableInsets = insets;
   }
 
   void beginStripTarget(uint8_t* scratch, int stripY0, int stripRows) const;

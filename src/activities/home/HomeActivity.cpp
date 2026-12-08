@@ -350,7 +350,8 @@ bool isDashboardTheme() {
 bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
 
 bool isCoverTheme() {
-  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::FULL_COVER;
+  const auto theme = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
+  return theme == CrossPointSettings::UI_THEME::FULL_COVER || theme == CrossPointSettings::UI_THEME::QUIET;
 }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
@@ -2221,8 +2222,23 @@ void HomeActivity::render(RenderLock&&) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int homeTop = metrics.homeTopPadding + UITheme::getHeaderRect(renderer, 0).y - metrics.topPadding;
-  const auto displayHomeBuffer = [this] {
+  // Hint labels are remembered so a thick frame can be drawn first and the hints
+  // repainted over its artwork.
+  const char* hintLabels[4] = {};
+  bool hintsDrawn = false;
+  const auto drawHints = [&](const char* a, const char* b, const char* c, const char* d) {
+    hintLabels[0] = a;
+    hintLabels[1] = b;
+    hintLabels[2] = c;
+    hintLabels[3] = d;
+    hintsDrawn = true;
+    GUI.drawButtonHints(renderer, a, b, c, d);
+  };
+  const auto displayHomeBuffer = [this, &hintLabels, &hintsDrawn] {
     HomeFrame::draw(renderer);
+    if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
+      GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
+    }
     renderer.displayBuffer(initialRefreshMode);
     initialRefreshMode = HalDisplay::FAST_REFRESH;
   };
@@ -2233,7 +2249,7 @@ void HomeActivity::render(RenderLock&&) {
     coverGridUi->render();
     const auto labels = mappedInput.mapLabels(gridHasContinueReading ? tr(STR_READ) : "", tr(STR_SELECT),
                                               tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     displayHomeBuffer();
 
     // Layout records each slot's thumbnail size, and its cover path, before
@@ -2274,7 +2290,7 @@ void HomeActivity::render(RenderLock&&) {
         [&cards](int index) { return cards[index].icon; });
     const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_SELECT), tr(STR_DIR_LEFT),
                                               tr(STR_DIR_RIGHT));
-    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     displayHomeBuffer();
 
     if (!recentsLoaded && !recentsLoading) {
@@ -2298,7 +2314,7 @@ void HomeActivity::render(RenderLock&&) {
       if (showMinimalHomeButtonHints(mappedInput)) {
         const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SELECT),
                                                   tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-        GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+        drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
       }
       displayHomeBuffer();
       return;
@@ -2324,9 +2340,8 @@ void HomeActivity::render(RenderLock&&) {
     }
     if (showMinimalHomeButtonHints(mappedInput)) {
       MinimalTheme::setHomeButtonHintSelection(minimalHomeNavIndex);
-      GUI.drawButtonHints(renderer, tr(STR_MENU),
-                          SETTINGS.isLibraryFileBrowserSwapped() ? tr(STR_LIBRARY) : tr(STR_BROWSE),
-                          tr(STR_SETTINGS_SHORT), recentBooks.empty() ? "" : tr(STR_READ));
+      drawHints(tr(STR_MENU), SETTINGS.isLibraryFileBrowserSwapped() ? tr(STR_LIBRARY) : tr(STR_BROWSE),
+                tr(STR_SETTINGS_SHORT), recentBooks.empty() ? "" : tr(STR_READ));
     }
 
     displayHomeBuffer();
@@ -2379,7 +2394,7 @@ void HomeActivity::render(RenderLock&&) {
           [&menuItems](int index) { return menuItems[index].label; },
           [&menuItems](int index) { return menuItems[index].icon; });
       const auto labels = mappedInput.mapLabels(tr(STR_READ), tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
-      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
       displayHomeBuffer();
       if (saveViewedFrame) saveCarouselFrameToDisk(gCarouselCache.keyHash, bookCount, centerIdx, slotIdx);
@@ -2443,7 +2458,7 @@ void HomeActivity::render(RenderLock&&) {
   const auto labels = isCarouselTheme
                           ? mappedInput.mapLabels(readLabel, tr(STR_SELECT), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT))
                           : mappedInput.mapLabels(readLabel, tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   displayHomeBuffer();
 

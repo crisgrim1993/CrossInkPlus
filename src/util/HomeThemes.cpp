@@ -20,13 +20,17 @@ constexpr Entry ALL[] = {
     {T::ROUNDEDRAFF, StrId::STR_THEME_ROUNDEDRAFF},
     {T::COVER_GRID, StrId::STR_THEME_COVER_GRID},
     {T::FULL_COVER, StrId::STR_THEME_COVER},
+    {T::QUIET, StrId::STR_THEME_QUIET},
 };
 static_assert(sizeof(ALL) / sizeof(ALL[0]) <= MAX_THEMES, "theme table exceeds capacity");
 
 bool isAvailable(const uint8_t theme) {
   if (theme == T::COVER_GRID) return UITheme::supportsCoverGrid();
   // Matches SettingsList: button-only themes are hidden on touch devices.
-  if (gpio.hasTouch() && (theme == T::CLASSIC || theme == T::ROUNDEDRAFF || theme == T::FULL_COVER)) return false;
+  if (gpio.hasTouch() && (theme == T::CLASSIC || theme == T::ROUNDEDRAFF || theme == T::FULL_COVER ||
+                           theme == T::QUIET)) {
+    return false;
+  }
   return true;
 }
 }  // namespace

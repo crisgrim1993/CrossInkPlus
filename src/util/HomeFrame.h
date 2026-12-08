@@ -14,11 +14,23 @@ class GfxRenderer;
 namespace HomeFrame {
 constexpr const char* DIR = "/frames";
 constexpr const char* CHOICE_PATH = "/.crosspoint/home_frame.txt";
-// Frame artwork must stay within this many pixels of each screen edge.
-// Within ScreenInsets::MAX_INSET so it can ride on screen calibration.
+// Every layout keeps at least this many pixels clear of each screen edge when a
+// frame is chosen. Thicker frames are measured (see insets()).
 constexpr uint8_t INSET = 30;
 constexpr size_t MAX_FRAMES = 32;
 constexpr size_t MAX_NAME = 64;
+
+// How far the chosen frame's artwork reaches in from each screen edge, so a
+// layout can use the clear area inside it. Measured once per chosen frame by
+// scanning the BMP (never less than INSET; capped at ScreenInsets::MAX_FRAME_INSET).
+struct Insets {
+  uint8_t top = INSET;
+  uint8_t right = INSET;
+  uint8_t bottom = INSET;
+  uint8_t left = INSET;
+};
+// All INSET when no frame is chosen or it cannot be measured.
+Insets insets(const GfxRenderer& renderer);
 
 // Chosen frame file name (no directory), or "" for none.
 const char* current();
@@ -28,6 +40,13 @@ bool set(const char* fileName);
 void list(std::vector<std::string>& out);
 // "03 Ovals.bmp" -> "Ovals".
 std::string displayName(const std::string& fileName);
+
+// A frame whose artwork reaches more than INSET from some edge (a "thick" frame)
+// would squeeze the four front-button hints, which sit at fixed physical spots.
+// While such a frame is laid out, hints use the screen calibration alone and are
+// drawn again on top of the frame (see HomeActivity::render).
+const ScreenInsets& hintInsets(const GfxRenderer& renderer);
+bool hintsIgnoreFrame();
 
 // While alive, widens the renderer's viewable insets so theme layouts keep
 // clear of the frame, then restores the user's screen calibration.

@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "CrossPointSettings.h"
 #include "RecentBooksStore.h"
 #include "activities/reader/BookReadingStats.h"
 #include "components/UITheme.h"
@@ -47,10 +48,17 @@ struct Layout {
   int plateBottom;  // label bottom edge (fixed; its top depends on the title)
 };
 
+// Quiet: the same page and cards on plain white, with the cover fitted above
+// the title instead of filling the page.
+bool isQuiet() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::QUIET; }
+
+// Quiet draws the title block without a box, so it needs no padding inside one.
+int platePad() { return isQuiet() ? 2 : kPlatePad; }
+
 int plateHeight(const GfxRenderer& renderer, const int titleLines) {
   const int titleLine = renderer.getLineHeight(renderer.filenameFontId(UI_12_FONT_ID));
   const int smallLine = renderer.getLineHeight(UI_10_FONT_ID);
-  return kPlatePad + titleLine * titleLines + 2 + smallLine + 8 + kBarHeight + 6 + smallLine + kPlatePad;
+  return platePad() + titleLine * titleLines + 2 + smallLine + 8 + kBarHeight + 6 + smallLine + platePad();
 }
 
 // Depends only on screen geometry, so cached cover artwork stays valid whatever
@@ -65,6 +73,17 @@ Layout layoutFor(const GfxRenderer& renderer) {
   return l;
 }
 
+// Room for the cover: below the status row, above a two-line title block.
+// Geometry only, so cached artwork stays valid whatever book is showing.
+Rect quietCoverRect(const GfxRenderer& renderer) {
+  const Layout layout = layoutFor(renderer);
+  const int statusRow = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID);
+  const int top = std::max(layout.safe.y, statusRow) + 14;
+  const int bottom = layout.plateBottom - plateHeight(renderer, 2) - 10;
+  return Rect{layout.safe.x + kPlateSidePad, top, std::max(0, layout.safe.width - 2 * kPlateSidePad),
+              std::max(0, bottom - top)};
+}
+
 std::string coverThumbPath(const RecentBook& book, const Rect& full) {
   if (book.coverBmpPath.empty()) return {};
   if (FsHelpers::hasEpubExtension(book.path)) {
@@ -73,7 +92,7 @@ std::string coverThumbPath(const RecentBook& book, const Rect& full) {
   return UITheme::getCoverThumbPath(book.coverBmpPath, full.width, full.height, false);
 }
 
-bool drawCoverBitmap(const GfxRenderer& renderer, const RecentBook& book, const Rect& full) {
+bool drawCoverBitmap(const GfxRenderer& renderer, const RecentBook& book, const Rect& full, Rect* drawnRect = nullptr) {
   const std::string path = coverThumbPath(book, full);
   if (path.empty() || !Storage.exists(path.c_str())) return false;
   FsFile file;
@@ -86,7 +105,10 @@ bool drawCoverBitmap(const GfxRenderer& renderer, const RecentBook& book, const 
                                                 static_cast<float>(full.height) / bitmap.getHeight()));
     const int w = std::min(full.width, std::max(1, static_cast<int>(bitmap.getWidth() * scale + 0.5f)));
     const int h = std::min(full.height, std::max(1, static_cast<int>(bitmap.getHeight() * scale + 0.5f)));
-    drawn = renderer.drawBitmap(bitmap, full.x + (full.width - w) / 2, full.y + (full.height - h) / 2, w, h);
+    const int bx = full.x + (full.width - w) / 2;
+    const int by = full.y + (full.height - h) / 2;
+    drawn = renderer.drawBitmap(bitmap, bx, by, w, h);
+    if (drawnRect != nullptr) *drawnRect = Rect{bx, by, w, h};
   }
   file.close();
   return drawn;
@@ -123,11 +145,13 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
   const int plateH = plateHeight(renderer, std::max<int>(1, static_cast<int>(titleLines.size())));
   const int top = layout.plateBottom - plateH;
 
-  // A few pixels of white all round keep cover detail off the label's edge.
-  renderer.fillRoundedRect(x - 4, top - 4, width + 8, plateH + 8, kPlateRadius + 4, Color::White);
-  renderer.drawRoundedRect(x, top, width, plateH, 1, kPlateRadius, true);
+  if (!isQuiet()) {
+    // A few pixels of white all round keep cover detail off the label's edge.
+    renderer.fillRoundedRect(x - 4, top - 4, width + 8, plateH + 8, kPlateRadius + 4, Color::White);
+    renderer.drawRoundedRect(x, top, width, plateH, 1, kPlateRadius, true);
+  }
 
-  int y = top + kPlatePad;
+  int y = top + platePad();
   for (const auto& line : titleLines) {
     const int w = renderer.getTextWidth(titleFont, line.c_str(), EpdFontFamily::BOLD);
     renderer.drawText(titleFont, x + (width - w) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
@@ -171,19 +195,26 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
 }  // namespace
 
 Rect CoverTheme::getHomeCoverRect(const GfxRenderer& renderer) {
+  if (isQuiet()) return quietCoverRect(renderer);
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   // With a frame the picture fits inside its border; otherwise it fills the screen.
   if (HomeFrame::current()[0] != '\0') {
-    const int inset = HomeFrame::INSET;
-    return Rect{inset, inset, std::max(0, width - 2 * inset), std::max(0, height - 2 * inset)};
+    const auto frame = HomeFrame::insets(renderer);
+    return Rect{frame.left, frame.top, std::max(0, width - frame.left - frame.right),
+                std::max(0, height - frame.top - frame.bottom)};
   }
   return Rect{0, 0, width, height};
 }
 
 void CoverTheme::drawStatus(const GfxRenderer& renderer) const {
-  const Rect cover = getHomeCoverRect(renderer);
   const Rect header = UITheme::getHeaderRect(renderer, 0);
+  if (isQuiet()) {
+    // Plain page: clock and battery need no pill.
+    drawDisplayStatusBar(renderer, header.y);
+    return;
+  }
+  const Rect cover = getHomeCoverRect(renderer);
   const int rowHeight = renderer.getLineHeight(SMALL_FONT_ID);
   const int row = UITheme::getTopStatusBarY(renderer);
   constexpr int kPillMargin = -2;  // reaches just under the frame so the battery icon is not clipped
@@ -213,7 +244,13 @@ void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const
   const RecentBook& book = recentBooks[0];
 
   if (!coverRendered) {
-    if (!drawCoverBitmap(renderer, book, getHomeCoverRect(renderer))) drawCoverPlaceholder(renderer, book, layout);
+    Rect shown{};
+    if (drawCoverBitmap(renderer, book, getHomeCoverRect(renderer), &shown)) {
+      // A hairline keeps a pale cover from dissolving into the white page.
+      if (isQuiet()) renderer.drawRect(shown.x - 1, shown.y - 1, shown.width + 2, shown.height + 2, true);
+    } else {
+      drawCoverPlaceholder(renderer, book, layout);
+    }
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
   }

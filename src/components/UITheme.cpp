@@ -20,6 +20,7 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "components/themes/BaseTheme.h"
+#include "util/HomeFrame.h"
 #include "components/themes/cover/CoverTheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
@@ -145,6 +146,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &DashboardMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::FULL_COVER:
+    case CrossPointSettings::UI_THEME::QUIET:  // same page machinery, plain white page (see CoverTheme)
       LOG_DBG("UI", "Using Cover theme");
       currentTheme = std::make_unique<CoverTheme>();
       currentMetrics = &CoverMetrics::values;
@@ -379,15 +381,17 @@ int UITheme::getReaderProgressBarHeight(const ReaderStatusBarPosition position) 
              : 0;
 }
 
-int UITheme::getButtonHintsBottomInset(const GfxRenderer& renderer) { return renderer.getViewableInsets().edges[2]; }
+// Where hints are painted. A thick Home frame leaves them at the physical
+// buttons; layout still reserves the frame's edge (getButtonHintsReserve).
+int UITheme::getButtonHintsBottomInset(const GfxRenderer& renderer) { return HomeFrame::hintInsets(renderer).edges[2]; }
 
 int UITheme::getButtonHintsReserve(const GfxRenderer& renderer) {
   const int height = getInstance().getMetrics().buttonHintsHeight;
-  return height > 0 ? height + getButtonHintsBottomInset(renderer) : 0;
+  return height > 0 ? height + renderer.getViewableInsets().edges[2] : 0;
 }
 
 int UITheme::getHintSafeX(const GfxRenderer& renderer, const int x, const int width) {
-  const auto edges = renderer.getViewableInsets().rotated(static_cast<unsigned>(renderer.getOrientation())).edges;
+  const auto edges = HomeFrame::hintInsets(renderer).rotated(static_cast<unsigned>(renderer.getOrientation())).edges;
   return std::clamp(x, static_cast<int>(edges[3]),
                     std::max(static_cast<int>(edges[3]), renderer.getScreenWidth() - edges[1] - width));
 }

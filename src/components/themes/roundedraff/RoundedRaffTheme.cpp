@@ -16,6 +16,7 @@
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
 
 namespace {
 constexpr int kCoverRadius = 18;
@@ -409,8 +410,8 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
 
   const int pageWidth = renderer.getScreenWidth();
   const int pageHeight = renderer.getScreenHeight();
-  const int sidePadding = std::max(
-      20, static_cast<int>(std::max(renderer.getViewableInsets().edges[1], renderer.getViewableInsets().edges[3])));
+  const auto& hintEdges = HomeFrame::hintInsets(renderer).edges;  // thick Home frames leave the hints at the buttons
+  const int sidePadding = std::max(20, static_cast<int>(std::max(hintEdges[1], hintEdges[3])));
   const int groupGap = 10;
   const int bottomMargin = 10 + UITheme::getButtonHintsBottomInset(renderer);
   const int hintHeight = RoundedRaffMetrics::values.buttonHintsHeight - 10;  // 30px total guide height
