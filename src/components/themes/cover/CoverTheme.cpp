@@ -19,13 +19,14 @@
 #include "activities/reader/BookReadingStats.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
+#include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/icons/listIcons.h"
 #include "fontIds.h"
 #include "util/HomeFrame.h"
 
 namespace {
 constexpr int kCardGap = 8;
-constexpr int kCardHeight = 98;
+constexpr int kCardHeight = 64;  // icon only; the selected card's name is shown below the row
 constexpr int kCardRadius = 14;
 constexpr int kSelectedRaise = 10;
 constexpr int kSelectedGrow = 8;
@@ -41,9 +42,12 @@ constexpr int kPlateGap = 12;
 constexpr int kPlateRadius = 8;
 constexpr int kBarHeight = 6;
 
+constexpr int kLabelGap = 10;  // between the cards and the selected card's name
+
 struct Layout {
   Rect safe;
   int cardsY;       // top of an unselected card
+  int labelY;       // top of the selected card's name
   int dotsY;        // top of the position dots
   int plateBottom;  // label bottom edge (fixed; its top depends on the title)
 };
@@ -68,7 +72,8 @@ Layout layoutFor(const GfxRenderer& renderer) {
   l.safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int bottom = l.safe.y + l.safe.height;
   l.dotsY = bottom - kDotSize - 6;
-  l.cardsY = l.dotsY - 12 - kCardHeight;
+  l.labelY = l.dotsY - 8 - renderer.getLineHeight(UI_12_FONT_ID);
+  l.cardsY = l.labelY - kLabelGap - kCardHeight;
   l.plateBottom = l.cardsY - kSelectedRaise - kPlateGap;
   return l;
 }
@@ -80,8 +85,17 @@ Rect quietCoverRect(const GfxRenderer& renderer) {
   const int statusRow = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID);
   const int top = std::max(layout.safe.y, statusRow) + 14;
   const int bottom = layout.plateBottom - plateHeight(renderer, 2) - 10;
-  return Rect{layout.safe.x + kPlateSidePad, top, std::max(0, layout.safe.width - 2 * kPlateSidePad),
-              std::max(0, bottom - top)};
+  const int availW = std::max(0, layout.safe.width - 2 * kPlateSidePad);
+  const int availH = std::max(0, bottom - top);
+  // A portrait box (2:3, like most covers) centred in the free space. The cover
+  // thumbnail fills its box, so a near-square box would crop the cover's top and bottom.
+  int w = availH * 2 / 3;
+  int h = availH;
+  if (w > availW) {
+    w = availW;
+    h = w * 3 / 2;
+  }
+  return Rect{layout.safe.x + (layout.safe.width - w) / 2, top + (availH - h) / 2, w, h};
 }
 
 std::string coverThumbPath(const RecentBook& book, const Rect& full) {
@@ -132,16 +146,21 @@ void drawCoverPlaceholder(const GfxRenderer& renderer, const RecentBook& book, c
 
 void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBook& book, const BookReadingStats* stats,
                const float progressPercent) {
-  const int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
+  int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
   const int smallFont = renderer.filenameFontId(UI_10_FONT_ID);
-  const int titleLine = renderer.getLineHeight(titleFont);
   const int smallLine = renderer.getLineHeight(smallFont);
   const int x = layout.safe.x + kPlateSidePad;
   const int width = layout.safe.width - 2 * kPlateSidePad;
   const int innerW = width - 2 * kPlatePad;
 
-  const auto titleLines = renderer.wrappedText(titleFont, (book.title.empty() ? book.path : book.title).c_str(), innerW,
-                                               2, EpdFontFamily::BOLD);
+  const char* titleText = (book.title.empty() ? book.path : book.title).c_str();
+  auto titleLines = renderer.wrappedText(titleFont, titleText, innerW, 3, EpdFontFamily::BOLD);
+  if (titleLines.size() > 2) {
+    // Too long for two lines at this size (a narrow frame): use the smaller size, which keeps all of it.
+    titleFont = smallFont;
+    titleLines = renderer.wrappedText(titleFont, titleText, innerW, 2, EpdFontFamily::BOLD);
+  }
+  const int titleLine = renderer.getLineHeight(titleFont);
   const int plateH = plateHeight(renderer, std::max<int>(1, static_cast<int>(titleLines.size())));
   const int top = layout.plateBottom - plateH;
 
@@ -178,12 +197,14 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
 
   char text[64] = "";
   if (hasProgress) {
+    snprintf(text, sizeof(text), tr(STR_COVER_PROGRESS_FORMAT), static_cast<int>(pct + 0.5f));
     if (stats != nullptr && stats->estimatedTimeLeftSeconds > 0) {
       char left[32];
       BookReadingStats::formatDuration(stats->estimatedTimeLeftSeconds, left, sizeof(left));
-      snprintf(text, sizeof(text), tr(STR_COVER_PROGRESS_LEFT_FORMAT), static_cast<int>(pct + 0.5f), left);
-    } else {
-      snprintf(text, sizeof(text), tr(STR_COVER_PROGRESS_FORMAT), static_cast<int>(pct + 0.5f));
+      char full[64];
+      snprintf(full, sizeof(full), tr(STR_COVER_PROGRESS_LEFT_FORMAT), static_cast<int>(pct + 0.5f), left);
+      // The time left is dropped, not cut off, when the window is too narrow for all of it.
+      if (renderer.getTextWidth(smallFont, full, EpdFontFamily::REGULAR) <= innerW) snprintf(text, sizeof(text), "%s", full);
     }
   }
   if (text[0] != '\0') {
@@ -285,9 +306,17 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
     renderer.drawRoundedRect(x, y, w, h, isSelected ? 2 : 1, kCardRadius, true);
 
     const freeink::Icon* icon = nullptr;
+    bool bookmarkRibbon = false;
     if (rowIcon != nullptr) {
       const UIIcon kind = rowIcon(index);
-      if (kind == UIIcon::BookmarkIcon) {
+      if (isQuiet()) {
+        // Quiet uses exactly the icons of the Lyra Carousel's row.
+        if (kind == UIIcon::BookmarkIcon) {
+          bookmarkRibbon = true;
+        } else {
+          icon = iconForName(kind, kIconSize);
+        }
+      } else if (kind == UIIcon::BookmarkIcon) {
         icon = &icon_bookmark_32;
       } else if (kind == UIIcon::Library) {
         icon = &icon_lyra_library_32;  // the bookshelf
@@ -295,20 +324,23 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
         icon = iconForName(kind, kIconSize);
       }
     }
-    if (icon != nullptr) drawLucideIcon(renderer, *icon, x + (w - kIconSize) / 2, y + 14, !isSelected);
+    const int iconX = x + (w - kIconSize) / 2;
+    if (bookmarkRibbon) LyraCarouselTheme::drawBookmarkMenuIcon(renderer, iconX, y + 14, isSelected);
+    if (icon != nullptr) drawLucideIcon(renderer, *icon, iconX, y + 14, !isSelected);
+  }
 
-    if (buttonLabel != nullptr) {
-      // Names wrap onto two lines rather than being cut short.
-      const auto style = isSelected ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR;
-      const auto lines = renderer.wrappedText(labelFont, buttonLabel(index), w - 4, 2, style);
-      const int lineH = renderer.getLineHeight(labelFont);
-      int ly = y + h - static_cast<int>(lines.size()) * lineH - 8;
-      for (const auto& line : lines) {
-        const int lw = renderer.getTextWidth(labelFont, line.c_str(), style);
-        renderer.drawText(labelFont, x + (w - lw) / 2, ly, line.c_str(), !isSelected, style);
-        ly += lineH;
-      }
+  // One full-size name for the selected card: nothing is cut short with "...".
+  if (buttonLabel != nullptr) {
+    const char* name = buttonLabel(selected);
+    const auto fitted = renderer.truncatedText(UI_12_FONT_ID, name, layout.safe.width - 2 * kSidePad, EpdFontFamily::BOLD);
+    const int nameW = renderer.getTextWidth(UI_12_FONT_ID, fitted.c_str(), EpdFontFamily::BOLD);
+    const int nameH = renderer.getLineHeight(UI_12_FONT_ID);
+    const int nameX = layout.safe.x + (layout.safe.width - nameW) / 2;
+    if (!isQuiet()) {
+      // Over a cover: a white pill keeps the name readable.
+      renderer.fillRoundedRect(nameX - 12, layout.labelY - 3, nameW + 24, nameH + 6, (nameH + 6) / 2, Color::White);
     }
+    renderer.drawText(UI_12_FONT_ID, nameX, layout.labelY, fitted.c_str(), true, EpdFontFamily::BOLD);
   }
 
   // Position dots: one per card.

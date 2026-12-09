@@ -387,7 +387,13 @@ int UITheme::getButtonHintsBottomInset(const GfxRenderer& renderer) { return Hom
 
 int UITheme::getButtonHintsReserve(const GfxRenderer& renderer) {
   const int height = getInstance().getMetrics().buttonHintsHeight;
-  return height > 0 ? height + renderer.getViewableInsets().edges[2] : 0;
+  if (height <= 0) return 0;
+  // A thick Home frame: the hints sit over its bottom border, so room is only
+  // reserved once, for whichever is deeper (the frame or the hints).
+  if (HomeFrame::hintsIgnoreFrame()) {
+    return std::max<int>(renderer.getViewableInsets().edges[2], height + HomeFrame::hintInsets(renderer).edges[2]);
+  }
+  return height + renderer.getViewableInsets().edges[2];
 }
 
 int UITheme::getHintSafeX(const GfxRenderer& renderer, const int x, const int width) {

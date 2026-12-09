@@ -363,6 +363,10 @@ void LyraCarouselTheme::drawCarouselBorder(GfxRenderer& renderer, Rect coverRect
 // ---------------------------------------------------------------------------
 // Carousel cover strip
 // ---------------------------------------------------------------------------
+void LyraCarouselTheme::drawBookmarkMenuIcon(const GfxRenderer& renderer, int x, int y, bool selected) {
+  drawMenuBookmarkIcon(renderer, x, y, selected);
+}
+
 void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
                                             const std::vector<RecentBook>& recentBooks, int selectorIndex,
                                             bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,

@@ -114,11 +114,7 @@ std::string displayName(const std::string& fileName) {
 }
 
 namespace {
-// Largest rectangle around the screen centre that the artwork leaves clear.
-// Walks rows outward from the middle, keeping the left/right bounds that every
-// accepted row allows, and stops a direction when the clear width would fall
-// under 55% of the screen (so a corner ornament or hanging bauble narrows the
-// area but a solid band ends it).
+// Clear column the artwork leaves around the screen's centre (see below).
 bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
   char path[sizeof("/frames/") + MAX_NAME];
   std::snprintf(path, sizeof(path), "%s/%s", DIR, name);
@@ -169,35 +165,37 @@ bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
   file.close();
   if (!ok) return false;
 
-  const int minWidth = width * 55 / 100;
+  // The layout column is centred on the screen, so what matters per row is how
+  // far it can reach either way before the artwork (the smaller of the two gaps).
+  // Rows are taken outward from the middle while that column stays at least 55%
+  // of the screen wide: a corner ornament (an elf on a ledge, a hanging bauble)
+  // ends the usable area at its row instead of squeezing one side and pushing
+  // everything off-centre.
+  const int minHalf = width * 55 / 200;
+  const auto reach = [&](const int y) {
+    return std::min<int>(centre - leftBound[y], rightBound[y] - centre);
+  };
   const int mid = height / 2;
-  int left = leftBound[mid];
-  int right = rightBound[mid];
-  if (right - left < minWidth) return false;
+  int half = reach(mid);
+  if (half < minHalf) return false;
   int top = mid;
   int bottom = mid;
   bool up = true;
   bool down = true;
   for (int up_y = mid - 1, down_y = mid + 1; up || down; --up_y, ++down_y) {
     if (up) {
-      const int nl = std::max<int>(left, leftBound[std::max(up_y, 0)]);
-      const int nr = std::min<int>(right, rightBound[std::max(up_y, 0)]);
-      if (up_y < 0 || nr - nl < minWidth) {
+      if (up_y < 0 || std::min(half, reach(up_y)) < minHalf) {
         up = false;
       } else {
-        left = nl;
-        right = nr;
+        half = std::min(half, reach(up_y));
         top = up_y;
       }
     }
     if (down) {
-      const int nl = std::max<int>(left, leftBound[std::min(down_y, height - 1)]);
-      const int nr = std::min<int>(right, rightBound[std::min(down_y, height - 1)]);
-      if (down_y >= height || nr - nl < minWidth) {
+      if (down_y >= height || std::min(half, reach(down_y)) < minHalf) {
         down = false;
       } else {
-        left = nl;
-        right = nr;
+        half = std::min(half, reach(down_y));
         bottom = down_y;
       }
     }
@@ -208,9 +206,8 @@ bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
     return static_cast<uint8_t>(std::min<int>(value, ScreenInsets::MAX_FRAME_INSET));
   };
   out.top = edge(top);
-  out.right = edge(width - right);
   out.bottom = edge(height - 1 - bottom);
-  out.left = edge(left);
+  out.left = out.right = edge(centre - half);
   LOG_INF("FRM", "Frame %s clear area insets T%u R%u B%u L%u", name, out.top, out.right, out.bottom, out.left);
   return true;
 }

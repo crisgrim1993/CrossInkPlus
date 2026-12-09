@@ -15,6 +15,7 @@
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 
 ### Fixed
+- Home content now sits centred inside a thick frame, and uses the room down to the button hints, instead of drifting off-centre when an ornament pokes in on one side.
 - The settings list reserves exactly the room it needs, instead of growing to twice that on every boot, which frees a little memory.
 - Decorative frames of any thickness now work. Home measures how far a frame's artwork reaches in from each edge and lays every theme out inside the clear area, instead of assuming 30 pixels. With a thick frame the four button hints stay at the real buttons and are drawn over the frame, so they are no longer squeezed together.
 
@@ -22,6 +23,7 @@
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.
 
 ### Changed
+- Cover and Quiet show icon-only cards with the selected card's full name under the row, instead of names cut short inside the cards. Titles that are too long for the room step down a size, and the progress line drops the time left rather than being cut off.
 
 - The dictionary's `+ My Words` hint is now `+ Words` so it fits its button.
 - My Words has its own icon in the Home menu.
