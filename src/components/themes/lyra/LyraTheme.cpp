@@ -111,6 +111,8 @@ const freeink::Icon* LyraTheme::iconForName(UIIcon icon, uint32_t size) {
         return &icon_radio_tower_32;
       case UIIcon::Image:
         return &icon_image_32;
+      case UIIcon::Text:
+        return &icon_file_text_32;
       case UIIcon::Words:
         return &icon_case_sensitive_32;
       default:

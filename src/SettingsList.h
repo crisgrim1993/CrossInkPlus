@@ -756,6 +756,7 @@ inline std::vector<SettingInfo> getSettingsList(const SdCardFontRegistry* regist
       // Cover's card row is button-driven; touch devices keep the touch layouts.
       removeEnumRawValue(*themeIt, static_cast<uint8_t>(CrossPointSettings::UI_THEME::FULL_COVER));
       removeEnumRawValue(*themeIt, static_cast<uint8_t>(CrossPointSettings::UI_THEME::QUIET));
+      removeEnumRawValue(*themeIt, static_cast<uint8_t>(CrossPointSettings::UI_THEME::CUSTOM_LAYOUT));
     }
   }
   if (!gpio.hasHomeKey()) {

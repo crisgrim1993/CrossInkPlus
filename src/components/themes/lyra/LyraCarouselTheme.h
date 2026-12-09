@@ -47,6 +47,10 @@ class LyraCarouselTheme : public LyraTheme {
   static void setPreRenderIndex(int idx);
   // The ribbon the carousel's icon row uses for Bookmarks, shared with the Quiet theme.
   static void drawBookmarkMenuIcon(const GfxRenderer& renderer, int x, int y, bool selected);
+  // One of the carousel's tilted side covers, drawn from the book's side thumbnail
+  // (kSideCoverW x kSideCoverH). Shared with the Quiet theme.
+  static bool drawSideCoverPerspective(GfxRenderer& renderer, const struct RecentBook& book, int x, int y, int width,
+                                       int leftHeight, int rightHeight);
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,
                            const std::function<bool()>& storeCoverBuffer, const BookReadingStats* stats = nullptr,

@@ -22,6 +22,8 @@ class CoverTheme : public LyraTheme {
  public:
   // The cover is the page background: the whole screen, or the area inside the frame border.
   static Rect getHomeCoverRect(const GfxRenderer& renderer);
+  // The block Home caches: the cover, plus the books beside it on Quiet.
+  static Rect getHomeCoverCacheRect(const GfxRenderer& renderer);
   // Clock and battery on a white pill so they read over any cover.
   void drawStatus(const GfxRenderer& renderer) const;
 

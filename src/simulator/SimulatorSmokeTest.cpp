@@ -38,6 +38,7 @@
 #include "util/DictionaryRegistry.h"
 #include "util/Favourites.h"
 #include "util/HomeFrame.h"
+#include "util/ThemeLayouts.h"
 #include "util/ImageDisplayMode.h"
 #include "util/MyWords.h"
 #include "util/WordSelectNavigator.h"
@@ -3047,6 +3048,8 @@ enum class SmokeStep : uint8_t {
   HomeGallery,
   HomeGalleryCards,
   HomeGalleryCardsCapture,
+  HomeGalleryLayouts,
+  HomeGalleryLayoutCapture,
   HomeGalleryMyWords,
   HomeGalleryLibrary,
   HomeGalleryFiles,
@@ -3509,6 +3512,8 @@ class SimulatorSmokeTest {
   unsigned homeThemePass = 0;
   unsigned homeGalleryPass = 0;
   unsigned homeGalleryCards = 0;
+  size_t homeGalleryLayout = 0;
+  std::vector<std::string> homeGalleryLayoutFiles;
   bool homeGalleryLibraryShown = false;
   unsigned calibrationPhase = 0;
   unsigned receiveFolderPhase = 0;
@@ -10072,6 +10077,15 @@ class SimulatorSmokeTest {
             }
             if (!HomeFrame::set(source.filename().string().c_str())) fail("Cannot choose gallery frame");
           }
+          if (const char* layouts = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAYOUTS")) {
+            // Layout JSON files copied onto the simulated card, as a user would put them in /themes.
+            std::filesystem::create_directories("fs_/themes");
+            for (const auto& entry : std::filesystem::directory_iterator(layouts)) {
+              if (entry.path().extension() == ".json")
+                std::filesystem::copy_file(entry.path(), std::filesystem::path("fs_/themes") / entry.path().filename(),
+                                           std::filesystem::copy_options::overwrite_existing);
+            }
+          }
           homeGalleryPass = 0;
           SETTINGS.uiTheme = kHomeGalleryThemes[0];
           UITheme::getInstance().reload();
@@ -11408,6 +11422,13 @@ class SimulatorSmokeTest {
       case SmokeStep::HomeGalleryCards: {
         static constexpr int kPresses[] = {1, 3, 6};  // cumulative: the last one wraps round the row
         if (homeGalleryCards >= sizeof(kPresses) / sizeof(kPresses[0])) {
+          if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAYOUTS") != nullptr) {
+            // Each layout file on the simulated card, shown as the Custom theme.
+            ThemeLayouts::list(homeGalleryLayoutFiles);
+            homeGalleryLayout = 0;
+            step = SmokeStep::HomeGalleryLayouts;
+            break;
+          }
           // My Words with a few saved words, then the Library, then the picker.
           MyWords::setActiveBook("The Lighthouse Keeper");
           for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
@@ -11437,6 +11458,38 @@ class SimulatorSmokeTest {
         }
         ++homeGalleryCards;
         step = SmokeStep::HomeGalleryCards;
+        break;
+      }
+
+      case SmokeStep::HomeGalleryLayouts: {
+        if (homeGalleryLayout >= homeGalleryLayoutFiles.size()) {
+          // Back to the usual tour: My Words, the Library, then the picker.
+          SETTINGS.uiTheme = CrossPointSettings::UI_THEME::QUIET;
+          UITheme::getInstance().reload();
+          MyWords::setActiveBook("The Lighthouse Keeper");
+          for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
+          MyWords::clearActiveBook();
+          activityManager.replaceActivity(
+              std::make_unique<MyWordsActivity>(renderer, mappedInputManager, std::string{}));
+          queueStep("My Words", SmokeStep::HomeGalleryMyWords, 12);
+          break;
+        }
+        if (!ThemeLayouts::set(homeGalleryLayoutFiles[homeGalleryLayout].c_str())) fail("Cannot choose layout file");
+        SETTINGS.uiTheme = CrossPointSettings::UI_THEME::CUSTOM_LAYOUT;
+        UITheme::getInstance().reload();
+        activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
+        queueStep("Custom layout", SmokeStep::HomeGalleryLayoutCapture, 40);
+        break;
+      }
+
+      case SmokeStep::HomeGalleryLayoutCapture: {
+        {
+          RenderLock lock;
+          const std::string stem = std::filesystem::path(homeGalleryLayoutFiles[homeGalleryLayout]).stem().string();
+          captureStatusBarScreen(("layout-" + stem).c_str());
+        }
+        ++homeGalleryLayout;
+        step = SmokeStep::HomeGalleryLayouts;
         break;
       }
 

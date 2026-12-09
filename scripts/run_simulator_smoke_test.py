@@ -521,6 +521,8 @@ def run_smoke(args: argparse.Namespace) -> int:
                 env["CROSSINK_SIMULATOR_SMOKE_HOME_AUTHOR"] = args.home_author
             if args.home_frame:
                 env["CROSSINK_SIMULATOR_SMOKE_HOME_FRAME"] = str(Path(args.home_frame).resolve())
+            if args.home_layouts:
+                env["CROSSINK_SIMULATOR_SMOKE_HOME_LAYOUTS"] = str(Path(args.home_layouts).resolve())
         if args.home_themes:
             env["CROSSINK_SIMULATOR_SMOKE_HOME_THEMES"] = "1"
         if args.theme:
@@ -724,6 +726,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--home-title", help="Book title shown during --home-gallery")
     parser.add_argument("--home-author", help="Book author shown during --home-gallery")
     parser.add_argument("--home-frame", help="Frame BMP shown around Home during --home-gallery")
+    parser.add_argument("--home-layouts", help="Directory of layout .json files; --home-gallery shows each as the Custom theme (captures layout-<name>)")
     parser.add_argument("--home-gallery", action="store_true", help="Capture a fresh Home for each theme; use with --status-bar-captures")
     parser.add_argument("--home-themes", action="store_true", help="Compare drawer theme changes with fresh Home renders (X4 Pro)")
     parser.add_argument("--no-build", dest="build", action="store_false", help="Run the existing simulator binary")

@@ -379,7 +379,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     COVER_GRID = 7,
     FULL_COVER = 8,
     QUIET = 9,
-    UI_THEME_COUNT = 10
+    CUSTOM_LAYOUT = 10,
+    UI_THEME_COUNT = 11
   };
   enum RECENT_BOOKS_VIEW { RECENT_BOOKS_LIST = 0, RECENT_BOOKS_GRID = 1, RECENT_BOOKS_VIEW_COUNT };
 

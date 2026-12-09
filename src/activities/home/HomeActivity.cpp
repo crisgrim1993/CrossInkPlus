@@ -46,6 +46,7 @@
 #include "fontIds.h"
 #include "util/HomeFrame.h"
 #include "util/HomeThemes.h"
+#include "util/ThemeLayouts.h"
 
 namespace {
 constexpr uint32_t CAROUSEL_CACHE_MAGIC = 0x43434152;  // "CCAR"
@@ -263,7 +264,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
   }
   items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
-  items.push({tr(STR_SHORTS), Book, HomeMenuAction::Shorts});
+  items.push({tr(STR_SHORTS), UIIcon::Text, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
@@ -295,7 +296,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
   items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
-  items.push({tr(STR_SHORTS), Book, HomeMenuAction::Shorts});
+  items.push({tr(STR_SHORTS), UIIcon::Text, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_HOME_THEME), Image, HomeMenuAction::Theme});
@@ -349,9 +350,19 @@ bool isDashboardTheme() {
 
 bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
 
+// True when the page being drawn puts the neighbouring books beside the cover.
+bool showsSideBooks();
+
 bool isCoverTheme() {
   const auto theme = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
-  return theme == CrossPointSettings::UI_THEME::FULL_COVER || theme == CrossPointSettings::UI_THEME::QUIET;
+  return theme == CrossPointSettings::UI_THEME::FULL_COVER || theme == CrossPointSettings::UI_THEME::QUIET ||
+         theme == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT;
+}
+
+bool showsSideBooks() {
+  if (!isCoverTheme()) return false;
+  const CoverLayout& layout = ThemeLayouts::active();
+  return layout.page == CoverLayout::Page::Quiet && layout.sideBooks;
 }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
@@ -793,6 +804,24 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
         }
       }
     }
+    // The previous and next books, drawn beside the cover, use the carousel's side thumbnail size.
+    if (isCover && showsSideBooks() && !book.coverBmpPath.empty() && FsHelpers::hasEpubExtension(book.path) &&
+        bookIdx > 0 && (bookIdx == 1 || bookIdx + 1 == recentBooks.size())) {
+      const std::string sidePath = UITheme::getCoverThumbPath(book.coverBmpPath, LyraCarouselTheme::kSideCoverW,
+                                                              LyraCarouselTheme::kSideCoverH);
+      if (!Storage.exists(sidePath.c_str())) {
+        Epub epub(book.path, "/.crosspoint");
+        showLoadingProgress(10 + progress * progressIncrement);
+        if (epub.load(true, true, Epub::XLocationLoadMode::Skip) &&
+            epub.generateThumbBmp(LyraCarouselTheme::kSideCoverW, LyraCarouselTheme::kSideCoverH, &renderer,
+                                  SETTINGS.getReaderFontId())) {
+          coverRendered = false;
+          requestUpdate();
+        } else {
+          LOG_ERR("HOME", "side cover thumbnail failed: %s", book.path.c_str());
+        }
+      }
+    }
     progress++;
   }
 
@@ -844,9 +873,12 @@ void HomeActivity::onEnter() {
   carouselWarmupPending = isCarouselTheme;
 
   const auto& metrics = UITheme::getInstance().getMetrics();
+  // Quiet shows the previous and next book beside the cover, so it needs three.
+  const int sideBookCount = showsSideBooks() ? 3 : 0;
   const int recentBooksToLoad =
       coverGridUi ? CoverGridHomeUi::MAX_BOOKS
-                  : std::min(kMaxCachedBooks, std::max(metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT));
+                  : std::min(kMaxCachedBooks,
+                             std::max({metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT, sideBookCount}));
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
   gridHasContinueReading = !recentBooks.empty();
@@ -2272,7 +2304,7 @@ void HomeActivity::render(RenderLock&&) {
 
     // The cover is cached as one block; the status pill, label and cards are drawn live on top.
     const int screenW = renderer.getScreenWidth();
-    const Rect coverArea = CoverTheme::getHomeCoverRect(renderer);
+    const Rect coverArea = CoverTheme::getHomeCoverCacheRect(renderer);
     coverRectX = coverArea.x;
     coverRectY = coverArea.y;
     coverRectW = coverArea.width;

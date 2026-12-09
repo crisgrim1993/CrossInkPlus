@@ -19,10 +19,11 @@
 #include "activities/reader/BookReadingStats.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
-#include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/icons/listIcons.h"
+#include "components/themes/lyra/LyraCarouselTheme.h"
 #include "fontIds.h"
 #include "util/HomeFrame.h"
+#include "util/ThemeLayouts.h"
 
 namespace {
 constexpr int kCardGap = 8;
@@ -31,7 +32,6 @@ constexpr int kCardRadius = 14;
 constexpr int kSelectedRaise = 10;
 constexpr int kSelectedGrow = 8;
 constexpr int kIconSize = 32;
-constexpr int kVisibleCards = 5;
 constexpr int kDotSize = 6;
 constexpr int kDotGap = 8;
 constexpr int kSidePad = 8;
@@ -52,17 +52,31 @@ struct Layout {
   int plateBottom;  // label bottom edge (fixed; its top depends on the title)
 };
 
-// Quiet: the same page and cards on plain white, with the cover fitted above
-// the title instead of filling the page.
-bool isQuiet() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::QUIET; }
+// What to draw: the Cover or Quiet preset, or a layout file for Custom.
+const CoverLayout& layoutSpec() { return ThemeLayouts::active(); }
 
-// Quiet draws the title block without a box, so it needs no padding inside one.
-int platePad() { return isQuiet() ? 2 : kPlatePad; }
+// Quiet pages: plain white, with the cover fitted above the title instead of filling the page.
+bool isQuiet() { return layoutSpec().page == CoverLayout::Page::Quiet; }
+
+// Without a box around the title there is no padding to reserve inside one.
+int platePad() { return layoutSpec().titleBox ? kPlatePad : 2; }
+
+// Side books are drawn like the Lyra Carousel's: about 26% of the cover's width,
+// tucked 14 px behind it, 90% / 82% of its height at the near / far edge.
+constexpr int kSideWidthPct = 26;
+constexpr int kSideTuck = 14;
+constexpr int kSideInnerHeightPct = 90;
+constexpr int kSideOuterHeightPct = 82;
 
 int plateHeight(const GfxRenderer& renderer, const int titleLines) {
   const int titleLine = renderer.getLineHeight(renderer.filenameFontId(UI_12_FONT_ID));
   const int smallLine = renderer.getLineHeight(UI_10_FONT_ID);
-  return platePad() + titleLine * titleLines + 2 + smallLine + 8 + kBarHeight + 6 + smallLine + platePad();
+  const CoverLayout& spec = layoutSpec();
+  // Mirrors drawPlate: title, then the author line, then the bar and its text.
+  int height = platePad() + titleLine * titleLines + platePad();
+  if (spec.author) height += 2 + smallLine;
+  if (spec.progress) height += (spec.author ? 8 : 10) + kBarHeight + 6 + smallLine;
+  return height;
 }
 
 // Depends only on screen geometry, so cached cover artwork stays valid whatever
@@ -91,8 +105,11 @@ Rect quietCoverRect(const GfxRenderer& renderer) {
   // thumbnail fills its box, so a near-square box would crop the cover's top and bottom.
   int w = availH * 2 / 3;
   int h = availH;
-  if (w > availW) {
-    w = availW;
+  int widest = availW;
+  // Books beside the cover need room on both sides of it.
+  if (layoutSpec().sideBooks) widest = (availW + 2 * kSideTuck) * 100 / (100 + 2 * kSideWidthPct);
+  if (w > widest) {
+    w = std::max(0, widest);
     h = w * 3 / 2;
   }
   return Rect{layout.safe.x + (layout.safe.width - w) / 2, top + (availH - h) / 2, w, h};
@@ -164,7 +181,7 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
   const int plateH = plateHeight(renderer, std::max<int>(1, static_cast<int>(titleLines.size())));
   const int top = layout.plateBottom - plateH;
 
-  if (!isQuiet()) {
+  if (layoutSpec().titleBox) {
     // A few pixels of white all round keep cover detail off the label's edge.
     renderer.fillRoundedRect(x - 4, top - 4, width + 8, plateH + 8, kPlateRadius + 4, Color::White);
     renderer.drawRoundedRect(x, top, width, plateH, 1, kPlateRadius, true);
@@ -177,13 +194,17 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
     y += titleLine;
   }
   y += 2;
-  if (!book.author.empty()) {
-    const auto author = renderer.truncatedText(smallFont, book.author.c_str(), innerW, EpdFontFamily::REGULAR);
-    const int w = renderer.getTextWidth(smallFont, author.c_str(), EpdFontFamily::REGULAR);
-    renderer.drawText(smallFont, x + (width - w) / 2, y, author.c_str(), true, EpdFontFamily::REGULAR);
+  if (layoutSpec().author) {
+    if (!book.author.empty()) {
+      const auto author = renderer.truncatedText(smallFont, book.author.c_str(), innerW, EpdFontFamily::REGULAR);
+      const int w = renderer.getTextWidth(smallFont, author.c_str(), EpdFontFamily::REGULAR);
+      renderer.drawText(smallFont, x + (width - w) / 2, y, author.c_str(), true, EpdFontFamily::REGULAR);
+    }
+    y += smallLine;
   }
-  y += smallLine + 8;
+  y += 8;
 
+  if (!layoutSpec().progress) return;
   const bool hasProgress = progressPercent >= 0.0f;
   const float pct = std::clamp(progressPercent, 0.0f, 100.0f);
   const int barX = x + kPlatePad + 10;
@@ -228,6 +249,17 @@ Rect CoverTheme::getHomeCoverRect(const GfxRenderer& renderer) {
   return Rect{0, 0, width, height};
 }
 
+Rect CoverTheme::getHomeCoverCacheRect(const GfxRenderer& renderer) {
+  const Rect area = getHomeCoverRect(renderer);
+  if (!isQuiet() || !layoutSpec().sideBooks || area.width <= 0) return area;
+  // The books beside the cover are part of the cached artwork, and so is the white ring round the cover.
+  const int reach = area.width * kSideWidthPct / 100 - kSideTuck + 2;
+  const int x0 = std::max(0, area.x - reach);
+  const int x1 = std::min(renderer.getScreenWidth(), area.x + area.width + reach);
+  const int y0 = std::max(0, area.y - 4);
+  return Rect{x0, y0, x1 - x0, area.height + 8};
+}
+
 void CoverTheme::drawStatus(const GfxRenderer& renderer) const {
   const Rect header = UITheme::getHeaderRect(renderer, 0);
   if (isQuiet()) {
@@ -265,8 +297,25 @@ void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const
   const RecentBook& book = recentBooks[0];
 
   if (!coverRendered) {
+    const Rect area = getHomeCoverRect(renderer);
+    const int count = static_cast<int>(recentBooks.size());
+    if (isQuiet() && layoutSpec().sideBooks && count >= 2 && area.width > 0 && area.height > 0) {
+      // Previous book on the left, next on the right, tucked behind the cover.
+      const int sideW = area.width * kSideWidthPct / 100;
+      const int innerH = area.height * kSideInnerHeightPct / 100;
+      const int outerH = area.height * kSideOuterHeightPct / 100;
+      const int sideY = area.y + (area.height - std::max(innerH, outerH)) / 2;
+      LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[count - 1], area.x - sideW + kSideTuck, sideY,
+                                                  sideW, innerH, outerH);
+      if (count >= 3) {
+        LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[1], area.x + area.width - kSideTuck, sideY,
+                                                    sideW, outerH, innerH);
+      }
+      // A white ring separates the cover from the books behind it.
+      renderer.fillRect(area.x - 4, area.y - 4, area.width + 8, area.height + 8, false);
+    }
     Rect shown{};
-    if (drawCoverBitmap(renderer, book, getHomeCoverRect(renderer), &shown)) {
+    if (drawCoverBitmap(renderer, book, area, &shown)) {
       // A hairline keeps a pale cover from dissolving into the white page.
       if (isQuiet()) renderer.drawRect(shown.x - 1, shown.y - 1, shown.width + 2, shown.height + 2, true);
     } else {
@@ -284,7 +333,7 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
   if (buttonCount <= 0) return;
   const Layout layout = layoutFor(renderer);
   const int labelFont = SMALL_FONT_ID;
-  const int visible = std::min(kVisibleCards, buttonCount);
+  const int visible = std::min<int>(layoutSpec().cards, buttonCount);
   const int usable = layout.safe.width - 2 * kSidePad;
   const int cardW = std::min(96, (usable - (visible - 1) * kCardGap) / visible);
   const int rowW = visible * cardW + (visible - 1) * kCardGap;
@@ -309,8 +358,8 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
     bool bookmarkRibbon = false;
     if (rowIcon != nullptr) {
       const UIIcon kind = rowIcon(index);
-      if (isQuiet()) {
-        // Quiet uses exactly the icons of the Lyra Carousel's row.
+      if (layoutSpec().icons == CoverLayout::Icons::Carousel) {
+        // The Lyra Carousel's own icon set.
         if (kind == UIIcon::BookmarkIcon) {
           bookmarkRibbon = true;
         } else {
@@ -330,7 +379,7 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
   }
 
   // One full-size name for the selected card: nothing is cut short with "...".
-  if (buttonLabel != nullptr) {
+  if (buttonLabel != nullptr && layoutSpec().cardLabel) {
     const char* name = buttonLabel(selected);
     const auto fitted = renderer.truncatedText(UI_12_FONT_ID, name, layout.safe.width - 2 * kSidePad, EpdFontFamily::BOLD);
     const int nameW = renderer.getTextWidth(UI_12_FONT_ID, fitted.c_str(), EpdFontFamily::BOLD);
@@ -344,6 +393,7 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
   }
 
   // Position dots: one per card.
+  if (!layoutSpec().dots) return;
   const int dotsW = buttonCount * kDotSize + (buttonCount - 1) * kDotGap;
   renderer.fillRoundedRect(layout.safe.x + (layout.safe.width - dotsW) / 2 - 10, layout.dotsY - 5, dotsW + 20,
                            kDotSize + 10, 8, Color::White);

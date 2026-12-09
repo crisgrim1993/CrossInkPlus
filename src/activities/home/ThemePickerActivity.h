@@ -12,7 +12,7 @@
 #include "util/HomeFrame.h"
 #include "util/HomeThemes.h"
 
-// Home > Theme: pick a UI theme and an optional decorative frame. The result
+// Home > Theme: pick a UI theme (or a layout file from /themes) and an optional decorative frame. The result
 // is cancelled when nothing changed; otherwise Home rebuilds itself.
 class ThemePickerActivity final : public Activity {
   using UiApp = freeink::ui::FreeInkApp<20, 4>;
@@ -21,7 +21,7 @@ class ThemePickerActivity final : public Activity {
     bool isTheme;
     uint8_t themeValue;    // when isTheme
     std::string label;     // display name
-    std::string fileName;  // frame file, "" for no frame
+    std::string fileName;  // frame file ("" = no frame), or layout file for Custom rows
   };
 
   ButtonNavigator buttonNavigator;

@@ -11,6 +11,7 @@
 #include "components/UITheme.h"
 #include "components/UIThemeTokens.h"
 #include "components/UiAppHelpers.h"
+#include "util/ThemeLayouts.h"
 
 namespace fui = freeink::ui;
 
@@ -31,8 +32,17 @@ void ThemePickerActivity::onEnter() {
   const int themeCount = HomeThemes::available(themes);
   std::vector<std::string> frames;
   HomeFrame::list(frames);
-  rows.reserve(static_cast<size_t>(themeCount) + frames.size() + 1);
-  for (int i = 0; i < themeCount; ++i) rows.push_back({true, themes[i].value, I18N.get(themes[i].name), {}});
+  std::vector<std::string> layouts;
+  ThemeLayouts::list(layouts);
+  rows.reserve(static_cast<size_t>(themeCount) + layouts.size() + frames.size() + 1);
+  for (int i = 0; i < themeCount; ++i) {
+    // "Custom" is not a row of its own: each layout file under /themes is.
+    if (themes[i].value == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) continue;
+    rows.push_back({true, themes[i].value, I18N.get(themes[i].name), {}});
+  }
+  for (const auto& file : layouts) {
+    rows.push_back({true, CrossPointSettings::UI_THEME::CUSTOM_LAYOUT, ThemeLayouts::displayName(file), file});
+  }
   firstFrameRow = static_cast<int>(rows.size());
   rows.push_back({false, 0, tr(STR_FRAME_NONE), {}});
   for (const auto& file : frames) rows.push_back({false, 0, HomeFrame::displayName(file), file});
@@ -51,6 +61,9 @@ void ThemePickerActivity::onEnter() {
 }
 
 bool ThemePickerActivity::isCurrent(const Row& row) const {
+  if (row.isTheme && row.themeValue == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) {
+    return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT && row.fileName == ThemeLayouts::current();
+  }
   if (row.isTheme) return row.themeValue == SETTINGS.uiTheme;
   return row.fileName == HomeFrame::current();
 }
@@ -62,6 +75,7 @@ void ThemePickerActivity::choose() {
   if (isCurrent(row)) {
     result.isCancelled = true;
   } else if (row.isTheme) {
+    if (row.themeValue == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) ThemeLayouts::set(row.fileName.c_str());
     HomeThemes::apply(row.themeValue);
   } else {
     HomeFrame::set(row.fileName.c_str());

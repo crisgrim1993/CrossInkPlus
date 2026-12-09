@@ -146,7 +146,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &DashboardMetrics::values;
       break;
     case CrossPointSettings::UI_THEME::FULL_COVER:
-    case CrossPointSettings::UI_THEME::QUIET:  // same page machinery, plain white page (see CoverTheme)
+    case CrossPointSettings::UI_THEME::QUIET:   // same page machinery, plain white page (see CoverTheme)
+    case CrossPointSettings::UI_THEME::CUSTOM_LAYOUT:  // layout read from /themes (see ThemeLayouts)
       LOG_DBG("UI", "Using Cover theme");
       currentTheme = std::make_unique<CoverTheme>();
       currentMetrics = &CoverMetrics::values;

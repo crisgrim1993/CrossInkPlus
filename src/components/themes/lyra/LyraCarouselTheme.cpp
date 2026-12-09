@@ -22,6 +22,7 @@
 #include "components/icons/cover.h"
 #include "components/icons/readingStatsIcons.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
 
 namespace {
 // Cover layout — keep Lyra Carousel's general geometry, but render the books
@@ -53,7 +54,9 @@ constexpr int kCenterCoverTopInset = (((kCenterCoverMaxH - kDisplayCenterH) / 2)
                                          : 0;
 
 constexpr int kTitleFontId = UI_12_FONT_ID;
-constexpr int kMenuLabelFontId = SMALL_FONT_ID;
+// The selected icon's name: larger when there is room. A decorative frame takes
+// vertical space the footer above it needs, so inside one the small size stays.
+int menuLabelFont() { return HomeFrame::current()[0] != '\0' ? SMALL_FONT_ID : UI_10_FONT_ID; }
 constexpr int kDotSize = 8;  // px square dot
 constexpr int kDotGap = 6;   // px between dots
 constexpr int kTitleTopClearance = 4;
@@ -92,7 +95,7 @@ struct MenuLayoutMetrics {
 
 MenuLayoutMetrics computeMenuLayout(const GfxRenderer& renderer, int buttonCount) {
   const int tileH = kMenuIconPad + kMenuIconSize + kMenuIconPad;
-  const int labelLineHeight = renderer.getLineHeight(kMenuLabelFontId);
+  const int labelLineHeight = renderer.getLineHeight(menuLabelFont());
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const int rowY = safe.y + safe.height - tileH - kMenuLabelTopGap - labelLineHeight - kMenuLabelBottomGap +
                    std::min(kMenuRowDrop, kMenuLabelTopGap + labelLineHeight + kMenuLabelBottomGap);
@@ -141,7 +144,7 @@ void fitMenuLabel(const GfxRenderer& renderer, const char* label, int maxWidth, 
   const int safeLen = utf8SafeTruncateBuffer(out, static_cast<int>(strlen(out)));
   out[safeLen] = '\0';
 
-  if (renderer.getTextWidth(kMenuLabelFontId, out, EpdFontFamily::REGULAR) <= maxWidth) {
+  if (renderer.getTextWidth(menuLabelFont(), out, EpdFontFamily::REGULAR) <= maxWidth) {
     return;
   }
 
@@ -151,7 +154,7 @@ void fitMenuLabel(const GfxRenderer& renderer, const char* label, int maxWidth, 
     removeLastUtf8Codepoint(out);
     snprintf(candidate, sizeof(candidate), "%s%s", out, ellipsis);
     candidate[sizeof(candidate) - 1] = '\0';
-    if (renderer.getTextWidth(kMenuLabelFontId, candidate, EpdFontFamily::REGULAR) <= maxWidth) {
+    if (renderer.getTextWidth(menuLabelFont(), candidate, EpdFontFamily::REGULAR) <= maxWidth) {
       snprintf(out, outSize, "%s", candidate);
       out[outSize - 1] = '\0';
       return;
@@ -160,7 +163,7 @@ void fitMenuLabel(const GfxRenderer& renderer, const char* label, int maxWidth, 
 
   snprintf(out, outSize, "%s", ellipsis);
   out[outSize - 1] = '\0';
-  if (renderer.getTextWidth(kMenuLabelFontId, out, EpdFontFamily::REGULAR) > maxWidth) {
+  if (renderer.getTextWidth(menuLabelFont(), out, EpdFontFamily::REGULAR) > maxWidth) {
     out[0] = '\0';
   }
 }
@@ -363,6 +366,31 @@ void LyraCarouselTheme::drawCarouselBorder(GfxRenderer& renderer, Rect coverRect
 // ---------------------------------------------------------------------------
 // Carousel cover strip
 // ---------------------------------------------------------------------------
+bool LyraCarouselTheme::drawSideCoverPerspective(GfxRenderer& renderer, const RecentBook& book, const int x,
+                                                 const int y, const int width, const int leftHeight,
+                                                 const int rightHeight) {
+  const int sideHeight = std::max(leftHeight, rightHeight);
+  if (!book.coverBmpPath.empty()) {
+    const std::string thumbPath = UITheme::getCoverThumbPath(book.coverBmpPath, kSideCoverMaxW, kSideCoverMaxH);
+    FsFile file;
+    if (Storage.openFileForRead("HOME", thumbPath, file)) {
+      Bitmap bitmap(file);
+      if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+        renderer.fillRect(x, y, width, sideHeight, false);
+        renderer.drawPerspectiveBitmap(bitmap, x, y, width, leftHeight, rightHeight);
+        renderer.maskRoundedRectOutsideCorners(x, y, width, sideHeight, kSideCornerRadius, Color::White);
+        file.close();
+        drawPerspectiveOutline(renderer, x, y, width, leftHeight, rightHeight);
+        return true;
+      }
+      file.close();
+    }
+  }
+  fillPerspectiveSilhouette(renderer, x, y, width, leftHeight, rightHeight);
+  renderer.maskRoundedRectOutsideCorners(x, y, width, sideHeight, kSideCornerRadius, Color::White);
+  return false;
+}
+
 void LyraCarouselTheme::drawBookmarkMenuIcon(const GfxRenderer& renderer, int x, int y, bool selected) {
   drawMenuBookmarkIcon(renderer, x, y, selected);
 }
@@ -694,8 +722,8 @@ void LyraCarouselTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int but
   if (selectedIndex >= 0 && selectedIndex < buttonCount && buttonLabel != nullptr) {
     char centeredLabel[kMenuLabelBufferSize];
     fitMenuLabel(renderer, buttonLabel(selectedIndex), metrics.width - 40, centeredLabel, sizeof(centeredLabel));
-    const int labelWidth = renderer.getTextWidth(kMenuLabelFontId, centeredLabel, EpdFontFamily::REGULAR);
-    renderer.drawText(kMenuLabelFontId, metrics.x + (metrics.width - labelWidth) / 2, metrics.labelY + 2, centeredLabel,
+    const int labelWidth = renderer.getTextWidth(menuLabelFont(), centeredLabel, EpdFontFamily::REGULAR);
+    renderer.drawText(menuLabelFont(), metrics.x + (metrics.width - labelWidth) / 2, metrics.labelY + 2, centeredLabel,
                       true, EpdFontFamily::REGULAR);
   }
 }

@@ -10,6 +10,8 @@
 - New `Cover` theme (button devices): your current book's cover is the background of Home (inside the frame, if you use one), with its title, author and progress on a label and a looping row of icon cards floating over it, and the clock and battery on a pill at the top for Browse Files, Library, Favourites, Plugins, Reading Stats, My Words, File Transfer, Theme and Settings. Choose it under `Settings > UI Theme` or `Home > Theme`.
 - Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
 - Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
+- New `Custom` theme that reads its Home layout from `.json` files in `/themes` on the SD card, so a new look needs a file and not a firmware update. Each file shows up under `Home > Theme`. A layout chooses the page style, side books, title box, author, progress, card count, card label, dots and icon set. A bad file is skipped and Quiet is shown instead. See `docs/custom-themes.md`.
+- Quiet shows the previous and next book beside the cover, drawn like the Lyra Carousel's side covers.
 - New `Quiet` theme (button devices): a plain white page with your current book's cover fitted above its title, author and progress, and the looping icon-card row below. It is meant for decorative frames, shrinking to whatever room a frame leaves. Choose it under `Settings > UI Theme` or `Home > Theme`.
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Left/Down, or tap) for another, Right to open the book. Browsing passages never changes where you are in a book. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
@@ -23,6 +25,8 @@
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.
 
 ### Changed
+- Shorts has its own icon instead of sharing Favourites'.
+- The Lyra Carousel's icon-row name is larger.
 - Cover and Quiet show icon-only cards with the selected card's full name under the row, instead of names cut short inside the cards. Titles that are too long for the room step down a size, and the progress line drops the time left rather than being cut off.
 
 - The dictionary's `+ My Words` hint is now `+ Words` so it fits its button.
