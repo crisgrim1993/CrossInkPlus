@@ -66,6 +66,14 @@ class LyraCarouselTheme : public LyraTheme {
   // Home uses this same geometry to consume swipes that start over the menu.
   static Rect buttonMenuTouchRect(const GfxRenderer& renderer, int buttonCount);
   void registerButtonMenuTouchTargets(const GfxRenderer& renderer, int buttonCount) const;
+  // The carousel's row of icons with the selected icon's name above it (no touch targets). Shared with
+  // the Quiet and Custom pages so every theme's icons look and read the same. A selectedIndex outside
+  // 0..buttonCount-1 highlights nothing.
+  static void drawIconRow(GfxRenderer& renderer, int buttonCount, int selectedIndex,
+                          const std::function<const char*(int index)>& buttonLabel,
+                          const std::function<UIIcon(int index)>& rowIcon);
+  // Top of the name above the icon row: everything else on the page sits above this.
+  static int iconRowLabelTop(const GfxRenderer& renderer);
   void drawCarouselBorder(GfxRenderer& renderer, Rect coverRect, const std::vector<RecentBook>& recentBooks,
                           int centerIdx, bool inCarouselRow) const override;
   void drawList(const GfxRenderer& renderer, Rect rect, int itemCount, int selectedIndex,

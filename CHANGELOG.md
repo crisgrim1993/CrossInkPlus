@@ -11,6 +11,8 @@
 - Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
 - Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
 - New `Custom` theme that reads its Home layout from `.json` files in `/themes` on the SD card, so a new look needs a file and not a firmware update. Each file shows up under `Home > Theme`. A layout chooses the page style, side books, title box, author, progress, card count, card label, dots and icon set. A bad file is skipped and Quiet is shown instead. See `docs/custom-themes.md`.
+- On Quiet and Custom pages with side books, Left and Right switch between your three most recent books, then carry on into the icons, just like the Lyra Carousel. The centred book has a heavier outline while it is selected, dots show which book is in the middle, and Select opens it.
+- Quiet and Custom use the Lyra Carousel's own row of icons, with the selected icon's name above it. In a narrow window, such as inside a thick frame, the row shows as many icons as fit and scrolls to keep the selected one in view, and the Carousel does the same.
 - Quiet shows the previous and next book beside the cover, drawn like the Lyra Carousel's side covers.
 - New `Quiet` theme (button devices): a plain white page with your current book's cover fitted above its title, author and progress, and the looping icon-card row below. It is meant for decorative frames, shrinking to whatever room a frame leaves. Choose it under `Settings > UI Theme` or `Home > Theme`.
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Left/Down, or tap) for another, Right to open the book. Browsing passages never changes where you are in a book. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
@@ -22,9 +24,12 @@
 - Decorative frames of any thickness now work. Home measures how far a frame's artwork reaches in from each edge and lays every theme out inside the clear area, instead of assuming 30 pixels. With a thick frame the four button hints stay at the real buttons and are drawn over the frame, so they are no longer squeezed together.
 
 - Lyra Extended no longer starts its covers from the screen's left edge when a frame or screen calibration narrows Home, so they stay clear of the border.
+- Lyra Carousel now fits inside thick frames. The books shrink to the frame's clear area and side books that would land on the artwork are left out, so the cover no longer covers the frame, the progress or the icons.
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.
 
 ### Changed
+- Home works the same on every theme. Back reads the book on screen, Select opens, Left and Right move, holding Select switches theme and holding Back moves to the next book, including on the Lyra Carousel, Lyra Extended and Quiet. Minimal and Dashboard now use these buttons too, with Library, Browse Files and Settings in their menu.
+- Every theme keeps the same three recent books, and switching theme keeps the book you were looking at.
 - Shorts has its own icon instead of sharing Favourites'.
 - The Lyra Carousel's icon-row name is larger.
 - Cover and Quiet show icon-only cards with the selected card's full name under the row, instead of names cut short inside the cards. Titles that are too long for the room step down a size, and the progress line drops the time left rather than being cut off.

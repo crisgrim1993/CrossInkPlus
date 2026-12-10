@@ -11,6 +11,7 @@ CoverLayout CoverLayout::coverPreset() {
   layout.sideBooks = false;
   layout.titleBox = true;
   layout.icons = Icons::Classic;
+  layout.menu = Menu::Cards;  // boxed cards read over a full-page cover
   std::snprintf(layout.name, sizeof(layout.name), "Cover");
   return layout;
 }
@@ -62,6 +63,11 @@ bool parseCoverLayout(const char* json, const size_t length, CoverLayout& out) {
   if (root["cards"].is<int>()) {
     const int cards = root["cards"].as<int>();
     if (cards == 3 || cards == 5 || cards == 7) layout.cards = static_cast<uint8_t>(cards);
+  }
+  if (root["menu"].is<const char*>()) {
+    const char* menu = root["menu"].as<const char*>();
+    if (!std::strcmp(menu, "row")) layout.menu = CoverLayout::Menu::Row;
+    if (!std::strcmp(menu, "cards")) layout.menu = CoverLayout::Menu::Cards;
   }
   if (root["icons"].is<const char*>()) {
     const char* icons = root["icons"].as<const char*>();

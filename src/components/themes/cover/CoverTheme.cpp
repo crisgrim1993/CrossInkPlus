@@ -45,6 +45,7 @@ constexpr int kBarHeight = 6;
 constexpr int kLabelGap = 10;  // between the cards and the selected card's name
 
 struct Layout {
+  bool row;         // the Carousel's icon row (else boxed cards)
   Rect safe;
   int cardsY;       // top of an unselected card
   int labelY;       // top of the selected card's name
@@ -58,11 +59,16 @@ const CoverLayout& layoutSpec() { return ThemeLayouts::active(); }
 // Quiet pages: plain white, with the cover fitted above the title instead of filling the page.
 bool isQuiet() { return layoutSpec().page == CoverLayout::Page::Quiet; }
 
+// Left/Right can switch between the recent books, shown beside the cover (Quiet and Custom pages with side books).
+bool bookSwitching() { return layoutSpec().sideBooks && layoutSpec().page == CoverLayout::Page::Quiet; }
+
 // Without a box around the title there is no padding to reserve inside one.
 int platePad() { return layoutSpec().titleBox ? kPlatePad : 2; }
 
 // Side books are drawn like the Lyra Carousel's: about 26% of the cover's width,
 // tucked 14 px behind it, 90% / 82% of its height at the near / far edge.
+constexpr int kBookDotSize = 8;
+constexpr int kBookDotGap = 6;
 constexpr int kSideWidthPct = 26;
 constexpr int kSideTuck = 14;
 constexpr int kSideInnerHeightPct = 90;
@@ -84,6 +90,15 @@ int plateHeight(const GfxRenderer& renderer, const int titleLines) {
 Layout layoutFor(const GfxRenderer& renderer) {
   Layout l{};
   l.safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  l.row = layoutSpec().menu == CoverLayout::Menu::Row;
+  if (l.row) {
+    // The row keeps the Lyra Carousel's own place at the foot of the page.
+    l.labelY = LyraCarouselTheme::iconRowLabelTop(renderer);
+    l.dotsY = l.labelY;
+    l.cardsY = l.labelY;
+    l.plateBottom = l.labelY - kPlateGap;
+    return l;
+  }
   const int bottom = l.safe.y + l.safe.height;
   l.dotsY = bottom - kDotSize - 6;
   l.labelY = l.dotsY - 8 - renderer.getLineHeight(UI_12_FONT_ID);
@@ -98,7 +113,9 @@ Rect quietCoverRect(const GfxRenderer& renderer) {
   const Layout layout = layoutFor(renderer);
   const int statusRow = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID);
   const int top = std::max(layout.safe.y, statusRow) + 14;
-  const int bottom = layout.plateBottom - plateHeight(renderer, 2) - 10;
+  // The dots under the cover (one per book) take a row when books can be switched.
+  const int dotsRow = bookSwitching() ? kBookDotSize + 10 : 0;
+  const int bottom = layout.plateBottom - plateHeight(renderer, 2) - 10 - dotsRow;
   const int availW = std::max(0, layout.safe.width - 2 * kPlateSidePad);
   const int availH = std::max(0, bottom - top);
   // A portrait box (2:3, like most covers) centred in the free space. The cover
@@ -236,6 +253,8 @@ void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBo
 }
 }  // namespace
 
+bool CoverTheme::switchesBooks() { return bookSwitching(); }
+
 Rect CoverTheme::getHomeCoverRect(const GfxRenderer& renderer) {
   if (isQuiet()) return quietCoverRect(renderer);
   const int width = renderer.getScreenWidth();
@@ -257,7 +276,8 @@ Rect CoverTheme::getHomeCoverCacheRect(const GfxRenderer& renderer) {
   const int x0 = std::max(0, area.x - reach);
   const int x1 = std::min(renderer.getScreenWidth(), area.x + area.width + reach);
   const int y0 = std::max(0, area.y - 4);
-  return Rect{x0, y0, x1 - x0, area.height + 8};
+  const int dotsRow = layoutSpec().dots ? kBookDotSize + 12 : 4;
+  return Rect{x0, y0, x1 - x0, area.height + 4 + dotsRow};
 }
 
 void CoverTheme::drawStatus(const GfxRenderer& renderer) const {
@@ -282,7 +302,7 @@ void CoverTheme::drawStatus(const GfxRenderer& renderer) const {
 }
 
 void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const std::vector<RecentBook>& recentBooks,
-                                     int /*selectorIndex*/, bool& coverRendered, bool& coverBufferStored,
+                                     int selectorIndex, bool& coverRendered, bool& coverBufferStored,
                                      bool& /*bufferRestored*/, const std::function<bool()>& storeCoverBuffer,
                                      const BookReadingStats* stats, float progressPercent,
                                      const GlobalReadingStats* /*globalStats*/,
@@ -294,35 +314,71 @@ void CoverTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const
     coverBufferStored = false;
     return;
   }
-  const RecentBook& book = recentBooks[0];
+  const int count = static_cast<int>(recentBooks.size());
+
+  // Like the Lyra Carousel: while a book is selected Left/Right change the centred book;
+  // moving on to the icons leaves the last book in the middle.
+  const bool switching = bookSwitching() && count >= 2;
+  static int lastCenter = -1;
+  const bool onBook = switching && selectorIndex >= 0 && selectorIndex < count;
+  int center = 0;
+  if (switching) center = onBook ? selectorIndex : std::clamp(lastCenter, 0, count - 1);
+  if (center != lastCenter) {
+    coverRendered = false;
+    coverBufferStored = false;
+  }
+  lastCenter = center;
+  const RecentBook& book = recentBooks[center];
+  const Rect area = getHomeCoverRect(renderer);
 
   if (!coverRendered) {
-    const Rect area = getHomeCoverRect(renderer);
-    const int count = static_cast<int>(recentBooks.size());
-    if (isQuiet() && layoutSpec().sideBooks && count >= 2 && area.width > 0 && area.height > 0) {
-      // Previous book on the left, next on the right, tucked behind the cover.
+    if (switching) {
+      // Stale pixels from the previous book must not survive: drawing only ever adds ink.
+      const Rect cache = getHomeCoverCacheRect(renderer);
+      renderer.fillRect(cache.x, cache.y, cache.width, cache.height, false);
+    }
+    if (switching && area.width > 0 && area.height > 0) {
+      // The previous book on the left, the next on the right, tucked behind the cover.
       const int sideW = area.width * kSideWidthPct / 100;
       const int innerH = area.height * kSideInnerHeightPct / 100;
       const int outerH = area.height * kSideOuterHeightPct / 100;
       const int sideY = area.y + (area.height - std::max(innerH, outerH)) / 2;
-      LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[count - 1], area.x - sideW + kSideTuck, sideY,
-                                                  sideW, innerH, outerH);
+      LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[(center + count - 1) % count],
+                                                  area.x - sideW + kSideTuck, sideY, sideW, innerH, outerH);
       if (count >= 3) {
-        LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[1], area.x + area.width - kSideTuck, sideY,
-                                                    sideW, outerH, innerH);
+        LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[(center + 1) % count],
+                                                    area.x + area.width - kSideTuck, sideY, sideW, outerH, innerH);
       }
       // A white ring separates the cover from the books behind it.
       renderer.fillRect(area.x - 4, area.y - 4, area.width + 8, area.height + 8, false);
     }
     Rect shown{};
     if (drawCoverBitmap(renderer, book, area, &shown)) {
-      // A hairline keeps a pale cover from dissolving into the white page.
-      if (isQuiet()) renderer.drawRect(shown.x - 1, shown.y - 1, shown.width + 2, shown.height + 2, true);
+      // A hairline keeps a pale cover from dissolving into the white page (switching pages draw their own outline).
+      if (isQuiet() && !switching) renderer.drawRect(shown.x - 1, shown.y - 1, shown.width + 2, shown.height + 2, true);
     } else {
       drawCoverPlaceholder(renderer, book, layout);
     }
+    if (switching && layoutSpec().dots) {
+      // One dot per recent book, the centred one filled.
+      const int dotsW = count * kBookDotSize + (count - 1) * kBookDotGap;
+      int dotX = area.x + (area.width - dotsW) / 2;
+      const int dotY = area.y + area.height + 8;
+      for (int i = 0; i < count; ++i) {
+        if (i == center) {
+          renderer.fillRect(dotX, dotY, kBookDotSize, kBookDotSize, true);
+        } else {
+          renderer.drawRect(dotX, dotY, kBookDotSize, kBookDotSize, true);
+        }
+        dotX += kBookDotSize + kBookDotGap;
+      }
+    }
     coverBufferStored = storeCoverBuffer();
     coverRendered = coverBufferStored;
+  }
+  if (switching && area.width > 0 && area.height > 0) {
+    // Live, over the cached artwork: a heavier outline while a book is the selection.
+    renderer.drawRoundedRect(area.x, area.y, area.width, area.height, onBook ? 3 : 1, 6, true);
   }
   drawPlate(renderer, layout, book, stats, progressPercent);
 }
@@ -332,6 +388,16 @@ void CoverTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int button
                                 const std::function<UIIcon(int index)>& rowIcon) const {
   if (buttonCount <= 0) return;
   const Layout layout = layoutFor(renderer);
+  if (layout.row) {
+    // The Lyra Carousel's icon row, name above it; over a full-page cover it needs a white strip behind it.
+    if (!isQuiet()) {
+      const int top = layout.labelY - 6;
+      renderer.fillRect(layout.safe.x, top, layout.safe.width, layout.safe.y + layout.safe.height - top, false);
+    }
+    LyraCarouselTheme::drawIconRow(renderer, buttonCount, selectedIndex,
+                                   layoutSpec().cardLabel ? buttonLabel : std::function<const char*(int)>{}, rowIcon);
+    return;
+  }
   const int labelFont = SMALL_FONT_ID;
   const int visible = std::min<int>(layoutSpec().cards, buttonCount);
   const int usable = layout.safe.width - 2 * kSidePad;

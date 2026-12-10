@@ -18,6 +18,19 @@ TEST(CoverLayout, PresetsDiffer) {
   EXPECT_EQ(quiet.page, CoverLayout::Page::Quiet);
   EXPECT_TRUE(quiet.sideBooks);
   EXPECT_EQ(quiet.icons, CoverLayout::Icons::Carousel);
+  // Every new page uses the Lyra Carousel's icon row; only the Cover preset keeps boxed cards.
+  EXPECT_EQ(quiet.menu, CoverLayout::Menu::Row);
+  EXPECT_EQ(cover.menu, CoverLayout::Menu::Cards);
+}
+
+TEST(CoverLayout, MenuStyleIsReadAndBadValuesKeepTheRow) {
+  CoverLayout out;
+  ASSERT_TRUE(parse(R"({"menu":"cards"})", out));
+  EXPECT_EQ(out.menu, CoverLayout::Menu::Cards);
+  ASSERT_TRUE(parse(R"({"menu":"carousel"})", out));
+  EXPECT_EQ(out.menu, CoverLayout::Menu::Row);
+  ASSERT_TRUE(parse(R"({"page":"cover"})", out));
+  EXPECT_EQ(out.menu, CoverLayout::Menu::Row);
 }
 
 TEST(CoverLayout, EmptyObjectIsTheQuietPresetWithoutAName) {

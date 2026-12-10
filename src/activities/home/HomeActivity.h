@@ -138,6 +138,9 @@ class HomeActivity final : public Activity {
   int getVisibleRecentBookCount() const;
   bool canSwapHomeBook() const;
   void showNextRecentBookOnHome();
+  // Every theme: hold Back for the next book; Minimal/Dashboard also use Left/Right.
+  bool canStepHomeBook() const;
+  void stepHomeBook(int direction);
   void updateHighlightedBookContext(bool allowChapterTitleRead = true);
   void loadRecentBooks(int maxBooks);
   // Returns true when Home needs a repaint for new artwork or to clear progress.

@@ -16,11 +16,21 @@ constexpr ThemeMetrics values = [] {
   v.homeContinueReadingInMenu = false;
   return v;
 }();
+
+// Pages that switch between the recent books (Quiet / Custom with side books) treat three of
+// them as selectable, like the Lyra Carousel.
+constexpr ThemeMetrics withBooks = [] {
+  ThemeMetrics v = values;
+  v.homeRecentBooksCount = 3;
+  return v;
+}();
 }  // namespace CoverMetrics
 
 class CoverTheme : public LyraTheme {
  public:
   // The cover is the page background: the whole screen, or the area inside the frame border.
+  // True when Left/Right switch between the recent books shown beside the cover.
+  static bool switchesBooks();
   static Rect getHomeCoverRect(const GfxRenderer& renderer);
   // The block Home caches: the cover, plus the books beside it on Quiet.
   static Rect getHomeCoverCacheRect(const GfxRenderer& renderer);

@@ -15,15 +15,18 @@
 //     "titleBox": false,        // title block inside a rounded box
 //     "author": true,
 //     "progress": true,
-//     "cards": 5,               // visible icon cards: 3, 5 or 7
+//     "menu": "row",           // "row" = the Lyra Carousel's icon row, "cards" = boxed icon cards
+//     "cards": 5,               // visible icon cards: 3, 5 or 7 (cards menu only)
 //     "cardLabel": true,        // the selected card's name under the row
 //     "dots": true,
-//     "icons": "carousel"       // "carousel" (Lyra Carousel set) or "classic"
+//     "icons": "carousel"       // cards menu only: "carousel" (Lyra Carousel set) or "classic"
 //   }
 // Unknown keys are ignored; wrong types or out-of-range values keep the default.
 struct CoverLayout {
   enum class Page : uint8_t { Cover = 0, Quiet = 1 };
   enum class Icons : uint8_t { Classic = 0, Carousel = 1 };
+  // Row: the Lyra Carousel's row of icons with the selected name above it. Cards: boxed icon cards.
+  enum class Menu : uint8_t { Cards = 0, Row = 1 };
 
   static constexpr size_t MAX_NAME = 32;
   static constexpr size_t MAX_FILE_BYTES = 2048;
@@ -36,7 +39,8 @@ struct CoverLayout {
   uint8_t cards = 5;  // 3, 5 or 7
   bool cardLabel = true;
   bool dots = true;
-  Icons icons = Icons::Carousel;
+  Icons icons = Icons::Carousel;  // cards menu only
+  Menu menu = Menu::Row;
   char name[MAX_NAME] = "";
 
   // The two built-in themes.

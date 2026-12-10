@@ -21,14 +21,15 @@ Every key is optional. A file starts from the Quiet look and changes only what i
 | --- | --- | --- |
 | `name` | text | A label for you. The picker shows the file name. |
 | `page` | `"quiet"`, `"cover"` | `quiet` is a white page with the cover fitted above the title. `cover` makes the cover fill the page. |
-| `sideBooks` | `true`, `false` | Shows the previous and next book beside the cover (quiet only). |
+| `sideBooks` | `true`, `false` | Shows the previous and next book beside the cover (quiet only). Left and Right then switch between your three most recent books, like the Lyra Carousel, and carry on into the icons. Select opens the book that is in the middle. |
 | `titleBox` | `true`, `false` | Draws the title block inside a rounded box. |
 | `author` | `true`, `false` | Shows the author. |
 | `progress` | `true`, `false` | Shows the progress bar and the percentage. |
-| `cards` | `3`, `5`, `7` | How many icon cards are visible at once. |
+| `menu` | `"row"`, `"cards"` | `row` is the Lyra Carousel's row of icons with the selected name above it (the default for every new page). `cards` is a row of boxed icon cards. |
+| `cards` | `3`, `5`, `7` | How many boxed icon cards are visible at once (cards menu only). |
 | `cardLabel` | `true`, `false` | Shows the selected card's name under the row. |
 | `dots` | `true`, `false` | Shows the position dots. |
-| `icons` | `"carousel"`, `"classic"` | The Lyra Carousel icon set, or the original Cover set. |
+| `icons` | `"carousel"`, `"classic"` | Cards menu only: the Lyra Carousel icon set, or the original Cover set. |
 
 Space that a hidden part would have used goes to the cover.
 
@@ -37,17 +38,17 @@ Space that a hidden part would have used goes to the cover.
 A white page with the neighbouring books:
 
 ```json
-{ "name": "Quiet Books", "page": "quiet", "sideBooks": true, "cards": 5 }
+{ "name": "Quiet Books", "page": "quiet", "sideBooks": true }
 ```
 
 Only the cover and the title, with three cards:
 
 ```json
-{ "name": "Bare", "page": "quiet", "sideBooks": false, "author": false, "progress": false, "dots": false, "cards": 3 }
+{ "name": "Bare", "page": "quiet", "sideBooks": false, "author": false, "progress": false, "dots": false }
 ```
 
 The cover filling the page with seven cards:
 
 ```json
-{ "name": "Cover Wide", "page": "cover", "titleBox": true, "cards": 7, "icons": "classic" }
+{ "name": "Cover Wide", "page": "cover", "titleBox": true, "menu": "cards", "cards": 7, "icons": "classic" }
 ```

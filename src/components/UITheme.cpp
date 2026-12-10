@@ -150,7 +150,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
     case CrossPointSettings::UI_THEME::CUSTOM_LAYOUT:  // layout read from /themes (see ThemeLayouts)
       LOG_DBG("UI", "Using Cover theme");
       currentTheme = std::make_unique<CoverTheme>();
-      currentMetrics = &CoverMetrics::values;
+      // Pages with side books let Left/Right switch between three recent books, like the Carousel.
+      currentMetrics = CoverTheme::switchesBooks() ? &CoverMetrics::withBooks : &CoverMetrics::values;
       break;
     default:
       LOG_ERR("UI", "Unknown theme %d, falling back to Classic", static_cast<int>(type));

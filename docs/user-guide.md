@@ -120,6 +120,8 @@ The Home screen is the main menu. It shows the book you are reading and these en
 
 **Shorts:** choose **Shorts** in the Home menu for a short passage from a random EPUB in your library, with the book's title and author. Press **Select** (or **Left**/**Down**, or tap the screen) for another passage, or **Right** to open that book. Browsing passages never moves your place in a book. Only EPUBs are used, and the first passage can take a moment while the book is opened.
 
+**Buttons on Home** are the same on every theme: **Back** reads the book on screen, **Select** opens the highlighted item (on Minimal and Dashboard it opens the menu), **Left**/**Right** move (on Minimal and Dashboard they change book), hold **Select** for the next theme and hold **Back** for the next book. Switching theme keeps the book you were looking at.
+
 **Themes and frames:** choose **Theme** in the Home menu to pick any UI theme, and a decorative **Frame** for Home. Hold **Select** on Home to jump to the next theme; hold **Back** to show your next recent book. Frames are 528×792 black-and-white BMP files in `/frames/` on the SD card. White pixels are see-through. Home measures how far the artwork reaches in from each edge (at least 30 pixels are always kept clear) and fits every theme inside the empty space, so thick frames work too. With a thick frame the button hints are drawn on top of it. The **Quiet** theme is a plain white page made for such frames. A number at the start of the name sets the order and is hidden, so `03 Ovals.bmp` appears as **Ovals**. To start reading, see **[Reading Mode](#4-reading-mode)**.
 
 To add extra services, open **Home > Plugins**. Plugins are on by default;

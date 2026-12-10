@@ -176,9 +176,26 @@ void fitMenuLabel(const GfxRenderer& renderer, const char* label, int maxWidth, 
 struct CarouselPlan {
   int titleLines;
   bool mergedFooter;
+  // Inside a thick frame the books shrink to the frame's clear area (1000 = full size).
+  int scale1000 = 1000;
   // A one-line title gets a little extra air above the cover.
   int titleBottomGap() const { return titleLines == 1 ? kTitleBottomGap + 8 : kTitleBottomGap; }
+  int scaled(const int v) const { return v * scale1000 / 1000; }
+  int centerW() const { return scaled(kDisplayCenterW); }
+  int centerH() const { return scaled(kDisplayCenterH); }
 };
+
+// Width left between the chosen frame's side borders (the whole screen without one).
+int frameClearWidth(const GfxRenderer& renderer, int* left) {
+  const int screenW = renderer.getScreenWidth();
+  if (HomeFrame::current()[0] == '\0') {
+    if (left) *left = 0;
+    return screenW;
+  }
+  const auto in = HomeFrame::insets(renderer);
+  if (left) *left = in.left;
+  return std::max(0, screenW - in.left - in.right);
+}
 
 CarouselPlan carouselPlan(const GfxRenderer& renderer, const Rect& rect) {
   const int footerLine = renderer.getLineHeight(UI_10_FONT_ID);
@@ -193,28 +210,74 @@ CarouselPlan carouselPlan(const GfxRenderer& renderer, const Rect& rect) {
         footerLine + kFooterLabelToBarGap + kFooterProgressBarHeight + (merged ? 0 : kFooterPercentTopGap + footerLine);
     return slotBottom + 8 + kDotSize + kFooterTopGap + footer;
   };
-  if (bottom(2, false) <= limit) return {2, false};
-  if (bottom(2, true) <= limit) return {2, true};
-  return {1, true};
+  CarouselPlan plan{1, true};
+  if (bottom(2, false) <= limit) {
+    plan = {2, false};
+  } else if (bottom(2, true) <= limit) {
+    plan = {2, true};
+  }
+  // Too tall (a thick frame): shrink the books by the overflow, and keep them
+  // inside the frame's side borders with a little air.
+  int scale = 1000;
+  const int overflow = bottom(plan.titleLines, plan.mergedFooter) - limit;
+  if (overflow > 0) scale = (kDisplayCenterH - overflow) * 1000 / kDisplayCenterH;
+  const int clearW = frameClearWidth(renderer, nullptr) - 24;
+  if (clearW < kDisplayCenterW) scale = std::min(scale, clearW * 1000 / kDisplayCenterW);
+  plan.scale1000 = std::clamp(scale, 350, 1000);
+  return plan;
+}
+
+// Where the side books go around the centre slot. A side book that would land on
+// the frame's artwork is left out rather than drawn over it.
+struct SidePlacement {
+  int tileY, leftNearX, rightNearX, leftFarX, rightFarX;
+  int nearW, farW, nearInH, nearOutH, farInH, farOutH;
+  bool nearFits, farFits;
+};
+
+SidePlacement placeSides(const GfxRenderer& renderer, const CarouselPlan& plan, const Rect& centerSlot) {
+  SidePlacement p{};
+  p.nearW = plan.scaled(kNearSideW);
+  p.farW = plan.scaled(kFarSideW);
+  p.nearInH = plan.scaled(kNearSideInnerH);
+  p.nearOutH = plan.scaled(kNearSideOuterH);
+  p.farInH = plan.scaled(kFarSideInnerH);
+  p.farOutH = plan.scaled(kFarSideOuterH);
+  const int screenW = renderer.getScreenWidth();
+  const int sideMaxHeight = std::max(p.nearInH, p.nearOutH);
+  p.tileY = centerSlot.y + (centerSlot.height - sideMaxHeight) / 2;
+  const int nearOverlap = 4;
+  const int farOverlap = 2;
+  const int nearCoverInset = plan.scaled(10);
+  const int baseLeftNearX = centerSlot.x - p.nearW + nearOverlap;
+  const int baseRightNearX = centerSlot.x + centerSlot.width - nearOverlap;
+  p.leftNearX = baseLeftNearX + nearCoverInset;
+  p.rightNearX = baseRightNearX - nearCoverInset;
+  p.leftFarX = std::max(0, baseLeftNearX - p.farW + farOverlap);
+  p.rightFarX = std::min(screenW - p.farW, baseRightNearX + p.nearW - farOverlap);
+  int minX = 0;
+  const int clearW = frameClearWidth(renderer, &minX);
+  const int maxX = minX + clearW;
+  p.nearFits = p.leftNearX >= minX && p.rightNearX + p.nearW <= maxX;
+  p.farFits = p.nearFits && p.leftFarX >= minX && p.rightFarX + p.farW <= maxX;
+  return p;
 }
 
 Rect computeCenterCoverSlotRect(const GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks) {
+  const CarouselPlan plan = carouselPlan(renderer, rect);
+  const int screenW = renderer.getScreenWidth();
+  const int centerX = (screenW - plan.centerW()) / 2;
   if (recentBooks.empty()) {
-    const int screenW = renderer.getScreenWidth();
-    const int fallbackX = (screenW - kDisplayCenterW) / 2;
     const int fallbackY = rect.y + kCoverTopPad + kCenterCoverTopInset - kCarouselVerticalLift;
-    return Rect{fallbackX, fallbackY, kDisplayCenterW, kDisplayCenterH};
+    return Rect{centerX, fallbackY, plan.centerW(), plan.centerH()};
   }
 
-  const int screenW = renderer.getScreenWidth();
   const int titleLineHeight = renderer.getLineHeight(kTitleFontId);
-  const int reservedTitleBlockHeight = titleLineHeight * carouselPlan(renderer, rect).titleLines;
+  const int reservedTitleBlockHeight = titleLineHeight * plan.titleLines;
   const int titleY = rect.y + kTitleTopClearance;
-  const int centerTileY = std::max(rect.y + kCoverTopPad,
-                                   titleY + reservedTitleBlockHeight + carouselPlan(renderer, rect).titleBottomGap());
+  const int centerTileY = std::max(rect.y + kCoverTopPad, titleY + reservedTitleBlockHeight + plan.titleBottomGap());
   const int centerDrawY = centerTileY + kCenterCoverTopInset - kCarouselVerticalLift;
-  const int centerX = (screenW - kDisplayCenterW) / 2;
-  return Rect{centerX, centerDrawY, kDisplayCenterW, kDisplayCenterH};
+  return Rect{centerX, centerDrawY, plan.centerW(), plan.centerH()};
 }
 
 void registerCoverTarget(const GfxRenderer& renderer, int bookIdx, Rect rect, int bookCount, int* registeredIds,
@@ -241,20 +304,8 @@ void registerCarouselCoverTouchTargets(const GfxRenderer& renderer, Rect rect,
   const int bookCount = static_cast<int>(recentBooks.size());
   if (bookCount <= 0 || centerIdx < 0 || centerIdx >= bookCount) return;
 
-  const int screenW = renderer.getScreenWidth();
   const Rect centerCoverSlotRect = computeCenterCoverSlotRect(renderer, rect, recentBooks);
-  const int centerX = centerCoverSlotRect.x;
-  const int sideMaxHeight = std::max(kNearSideInnerH, kNearSideOuterH);
-  const int sideTileY = centerCoverSlotRect.y + (kDisplayCenterH - sideMaxHeight) / 2;
-  const int nearOverlap = 4;
-  const int farOverlap = 2;
-  constexpr int nearCoverInset = 10;
-  const int baseLeftNearX = centerX - kNearSideW + nearOverlap;
-  const int baseRightNearX = centerX + kDisplayCenterW - nearOverlap;
-  const int leftNearX = baseLeftNearX + nearCoverInset;
-  const int rightNearX = baseRightNearX - nearCoverInset;
-  const int leftFarX = std::max(0, baseLeftNearX - kFarSideW + farOverlap);
-  const int rightFarX = std::min(screenW - kFarSideW, baseRightNearX + kNearSideW - farOverlap);
+  const SidePlacement sp = placeSides(renderer, carouselPlan(renderer, rect), centerCoverSlotRect);
   int registeredIds[LyraCarouselMetrics::values.homeRecentBooksCount] = {-1, -1, -1};
   int registeredCount = 0;
 
@@ -263,24 +314,22 @@ void registerCarouselCoverTouchTargets(const GfxRenderer& renderer, Rect rect,
   const int rightNearIdx = (centerIdx + 1) % bookCount;
   const int rightFarIdx = (centerIdx + 2) % bookCount;
 
-  if (bookCount >= 5) {
-    registerCoverTarget(renderer, leftFarIdx,
-                        Rect{leftFarX, sideTileY, kFarSideW, std::max(kFarSideInnerH, kFarSideOuterH)}, bookCount,
-                        registeredIds, registeredCount);
+  if (bookCount >= 5 && sp.farFits) {
+    registerCoverTarget(renderer, leftFarIdx, Rect{sp.leftFarX, sp.tileY, sp.farW, std::max(sp.farInH, sp.farOutH)},
+                        bookCount, registeredIds, registeredCount);
   }
-  if (bookCount >= 4) {
-    registerCoverTarget(renderer, rightFarIdx,
-                        Rect{rightFarX, sideTileY, kFarSideW, std::max(kFarSideOuterH, kFarSideInnerH)}, bookCount,
-                        registeredIds, registeredCount);
+  if (bookCount >= 4 && sp.farFits) {
+    registerCoverTarget(renderer, rightFarIdx, Rect{sp.rightFarX, sp.tileY, sp.farW, std::max(sp.farInH, sp.farOutH)},
+                        bookCount, registeredIds, registeredCount);
   }
-  if (bookCount >= 2) {
+  if (bookCount >= 2 && sp.nearFits) {
     registerCoverTarget(renderer, leftNearIdx,
-                        Rect{leftNearX, sideTileY, kNearSideW, std::max(kNearSideInnerH, kNearSideOuterH)}, bookCount,
+                        Rect{sp.leftNearX, sp.tileY, sp.nearW, std::max(sp.nearInH, sp.nearOutH)}, bookCount,
                         registeredIds, registeredCount);
   }
-  if (bookCount >= 3) {
+  if (bookCount >= 3 && sp.nearFits) {
     registerCoverTarget(renderer, rightNearIdx,
-                        Rect{rightNearX, sideTileY, kNearSideW, std::max(kNearSideOuterH, kNearSideInnerH)}, bookCount,
+                        Rect{sp.rightNearX, sp.tileY, sp.nearW, std::max(sp.nearInH, sp.nearOutH)}, bookCount,
                         registeredIds, registeredCount);
   }
   registerCoverTarget(renderer, centerIdx, shrinkCenterCoverRect(centerCoverSlotRect), bookCount, registeredIds,
@@ -432,8 +481,7 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
     coverBufferStored = false;
   }
 
-  const int screenW = renderer.getScreenWidth();
-  const int textMaxWidth = std::min(screenW - 40, kCenterCoverMaxW + 40);
+  const int textMaxWidth = std::min(frameClearWidth(renderer, nullptr) - 40, kCenterCoverMaxW + 40);
   const auto titleLines =
       renderer.wrappedText(renderer.filenameFontId(kTitleFontId), recentBooks[centerIdx].title.c_str(), textMaxWidth,
                            carouselPlan(renderer, rect).titleLines, EpdFontFamily::BOLD);
@@ -441,23 +489,9 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
   const int titleBlockHeight = titleLineHeight * static_cast<int>(titleLines.size());
   const int reservedTitleBlockHeight = titleLineHeight * carouselPlan(renderer, rect).titleLines;
   const int titleY = rect.y + kTitleTopClearance;
-  const int centerTileY = std::max(rect.y + kCoverTopPad,
-                                   titleY + reservedTitleBlockHeight + carouselPlan(renderer, rect).titleBottomGap());
-  const int sideMaxHeight = std::max(kNearSideInnerH, kNearSideOuterH);
   const Rect centerCoverSlotRect = computeCenterCoverSlotRect(renderer, rect, recentBooks);
-  const int centerDrawY = centerCoverSlotRect.y;
-  const int sideTileY = centerDrawY + (kDisplayCenterH - sideMaxHeight) / 2;
-
-  const int centerX = centerCoverSlotRect.x;
-  const int nearOverlap = 4;
-  const int farOverlap = 2;
-  constexpr int nearCoverInset = 10;
-  const int baseLeftNearX = centerX - kNearSideW + nearOverlap;
-  const int baseRightNearX = centerX + kDisplayCenterW - nearOverlap;
-  const int leftNearX = baseLeftNearX + nearCoverInset;
-  const int rightNearX = baseRightNearX - nearCoverInset;
-  const int leftFarX = std::max(0, baseLeftNearX - kFarSideW + farOverlap);
-  const int rightFarX = std::min(screenW - kFarSideW, baseRightNearX + kNearSideW - farOverlap);
+  const SidePlacement sp = placeSides(renderer, carouselPlan(renderer, rect), centerCoverSlotRect);
+  const int sideTileY = sp.tileY;
 
   auto drawCenterCover = [&](int bookIdx, Rect& outRect) -> bool {
     if (bookIdx < 0 || bookIdx >= bookCount) return false;
@@ -570,10 +604,10 @@ void LyraCarouselTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect,
     const int rightNearIdx = (centerIdx + 1) % bookCount;
     const int rightFarIdx = (centerIdx + 2) % bookCount;
 
-    if (bookCount >= 5) drawSideCover(leftFarIdx, leftFarX, kFarSideW, kFarSideInnerH, kFarSideOuterH);
-    if (bookCount >= 4) drawSideCover(rightFarIdx, rightFarX, kFarSideW, kFarSideOuterH, kFarSideInnerH);
-    if (bookCount >= 2) drawSideCover(leftNearIdx, leftNearX, kNearSideW, kNearSideInnerH, kNearSideOuterH);
-    if (bookCount >= 3) drawSideCover(rightNearIdx, rightNearX, kNearSideW, kNearSideOuterH, kNearSideInnerH);
+    if (bookCount >= 5 && sp.farFits) drawSideCover(leftFarIdx, sp.leftFarX, sp.farW, sp.farInH, sp.farOutH);
+    if (bookCount >= 4 && sp.farFits) drawSideCover(rightFarIdx, sp.rightFarX, sp.farW, sp.farOutH, sp.farInH);
+    if (bookCount >= 2 && sp.nearFits) drawSideCover(leftNearIdx, sp.leftNearX, sp.nearW, sp.nearInH, sp.nearOutH);
+    if (bookCount >= 3 && sp.nearFits) drawSideCover(rightNearIdx, sp.rightNearX, sp.nearW, sp.nearOutH, sp.nearInH);
 
     Rect centerCoverRect{};
     drawCenterCover(centerIdx, centerCoverRect);
@@ -685,13 +719,29 @@ void LyraCarouselTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int but
                                        const std::function<UIIcon(int index)>& rowIcon) const {
   if (buttonCount <= 0) return;
   // Rect is retained by the BaseTheme interface; this carousel menu anchors to the screen bottom.
-
-  const MenuLayoutMetrics metrics = computeMenuLayout(renderer, buttonCount);
   registerButtonMenuTouchTargets(renderer, buttonCount);
+  drawIconRow(renderer, buttonCount, selectedIndex, buttonLabel, rowIcon);
+}
 
-  for (int i = 0; i < buttonCount; ++i) {
-    const int tileX = metrics.x + i * metrics.tileW;
-    const int iconX = tileX + (metrics.tileW - kMenuIconSize) / 2;
+int LyraCarouselTheme::iconRowLabelTop(const GfxRenderer& renderer) { return computeMenuLayout(renderer, 1).labelY; }
+
+void LyraCarouselTheme::drawIconRow(GfxRenderer& renderer, int buttonCount, int selectedIndex,
+                                    const std::function<const char*(int index)>& buttonLabel,
+                                    const std::function<UIIcon(int index)>& rowIcon) {
+  if (buttonCount <= 0) return;
+  const MenuLayoutMetrics metrics = computeMenuLayout(renderer, buttonCount);
+  // Only as many icons as fit side by side; in a narrow window (inside a decorative
+  // frame) the row scrolls to keep the selected icon in view instead of overlapping.
+  constexpr int kMinIconTile = kMenuIconSize + 6;
+  const int visible = std::clamp(metrics.width / kMinIconTile, 1, buttonCount);
+  const int tileW = metrics.width / visible;
+  const int rowX = metrics.x + (metrics.width - tileW * visible) / 2;
+  const int first = std::clamp(selectedIndex - visible / 2, 0, buttonCount - visible);
+
+  for (int slot = 0; slot < visible; ++slot) {
+    const int i = first + slot;
+    const int tileX = rowX + slot * tileW;
+    const int iconX = tileX + (tileW - kMenuIconSize) / 2;
     const int iconY = metrics.rowY + kMenuIconPad;
 
     const bool selected = (selectedIndex == i);
