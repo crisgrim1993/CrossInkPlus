@@ -21,6 +21,7 @@ bool loaded = false;
 Insets measured;
 char measuredFor[MAX_NAME] = "";
 bool haveMeasured = false;
+bool measuredGreys = false;  // the measured frame is a 2-bit (4-tone) BMP
 
 bool isFrameFileName(const char* name, const size_t len) {
   if (len < 5 || len >= MAX_NAME || name[0] == '.') return false;
@@ -124,6 +125,7 @@ bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
   const int width = renderer.getScreenWidth();
   const int height = renderer.getScreenHeight();
   bool ok = bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() == width && bitmap.getHeight() == height;
+  measuredGreys = ok && bitmap.hasGreyscale();
   // Two int16 bounds per row plus one packed row; ~3.5 KB, freed on return.
   const size_t rowBytes = static_cast<size_t>(bitmap.getRowBytes());
   const size_t packedBytes = static_cast<size_t>((width + 3) / 4);
@@ -144,7 +146,9 @@ bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
     }
     const int y = bitmap.isTopDown() ? fileRow : height - 1 - fileRow;
     const uint8_t* packed = row.get() + rowBytes;
-    const auto dark = [packed](const int x) { return ((packed[x >> 2] >> (6 - 2 * (x & 3))) & 3) < 2; };
+    const auto dark = [packed](const int x) {
+      return ((packed[x >> 2] >> (6 - 2 * (x & 3))) & 3) < 3;
+    };  // any grey is artwork
     int left = 0;
     for (int x = centre; x >= 0; --x) {
       if (dark(x)) {
@@ -172,9 +176,7 @@ bool measureInsets(const GfxRenderer& renderer, const char* name, Insets& out) {
   // ends the usable area at its row instead of squeezing one side and pushing
   // everything off-centre.
   const int minHalf = width * 55 / 200;
-  const auto reach = [&](const int y) {
-    return std::min<int>(centre - leftBound[y], rightBound[y] - centre);
-  };
+  const auto reach = [&](const int y) { return std::min<int>(centre - leftBound[y], rightBound[y] - centre); };
   const int mid = height / 2;
   int half = reach(mid);
   if (half < minHalf) return false;
@@ -231,6 +233,7 @@ Insets insets(const GfxRenderer& renderer) {
   if (name[0] == '\0') return Insets{};
   if (!haveMeasured || std::strcmp(measuredFor, name) != 0) {
     Insets result;  // all INSET unless measuring succeeds
+    measuredGreys = false;
     if (!measureInsets(renderer, name, result)) result = Insets{};
     measured = result;
     std::strncpy(measuredFor, name, sizeof(measuredFor) - 1);
@@ -290,5 +293,10 @@ bool draw(GfxRenderer& renderer) {
   }
   file.close();
   return drawn;
+}
+bool hasGreys(const GfxRenderer& renderer) {
+  if (current()[0] == '\0') return false;
+  (void)insets(renderer);  // measures (and notes greys) once per chosen frame
+  return measuredGreys;
 }
 }  // namespace HomeFrame

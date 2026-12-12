@@ -4,37 +4,28 @@
 
 class GfxRenderer;
 
-// Cover theme: the current book's cover is the background of Home, with the
-// title on a label and a looping row of icon cards floating over it.
-namespace CoverMetrics {
+// Quiet theme: a plain white page made for decorative frames. The current book's
+// cover sits in the middle with the previous and next books beside it, then the
+// title, author and progress, then the Lyra Carousel's row of icons. Left/Right
+// move through the three recent books, then on into the icons.
+namespace QuietMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
   v.homeTopPadding = 0;
   v.homeCoverHeight = 600;
   v.homeCoverTileHeight = 792;
-  v.homeRecentBooksCount = 1;  // Home keeps the current book first, like Minimal
+  v.homeRecentBooksCount = 3;  // selectable before the icons, like the Lyra Carousel
   v.homeContinueReadingInMenu = false;
   return v;
 }();
+}  // namespace QuietMetrics
 
-// Pages that switch between the recent books (Quiet / Custom with side books) treat three of
-// them as selectable, like the Lyra Carousel.
-constexpr ThemeMetrics withBooks = [] {
-  ThemeMetrics v = values;
-  v.homeRecentBooksCount = 3;
-  return v;
-}();
-}  // namespace CoverMetrics
-
-class CoverTheme : public LyraTheme {
+class QuietTheme : public LyraTheme {
  public:
-  // The cover is the page background: the whole screen, or the area inside the frame border.
-  // True when Left/Right switch between the recent books shown beside the cover.
-  static bool switchesBooks();
+  // The box the centre cover is fitted into (2:3, inside any frame).
   static Rect getHomeCoverRect(const GfxRenderer& renderer);
-  // The block Home caches: the cover, plus the books beside it on Quiet.
+  // The block Home caches: the cover, the books beside it and the dots under it.
   static Rect getHomeCoverCacheRect(const GfxRenderer& renderer);
-  // Clock and battery on a white pill so they read over any cover.
   void drawStatus(const GfxRenderer& renderer) const;
 
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,

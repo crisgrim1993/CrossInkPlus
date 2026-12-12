@@ -1,95 +1,170 @@
 #include "ThemePickerActivity.h"
 
+#include <Bitmap.h>
 #include <GfxRenderer.h>
+#include <HalStorage.h>
 #include <I18n.h>
+#include <Logging.h>
 
 #include <algorithm>
+#include <cstdio>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "activities/reader/ReaderGrayscale.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
-#include "components/UIThemeTokens.h"
-#include "components/UiAppHelpers.h"
-#include "util/ThemeLayouts.h"
-
-namespace fui = freeink::ui;
+#include "fontIds.h"
 
 namespace {
-constexpr fui::ActionId ACTION_ROW = 1;
+using T = CrossPointSettings::UI_THEME;
+
+// Preview file names (no extension) under PREVIEW_DIR. Kept in flash.
+const char* previewKey(const uint8_t theme) {
+  switch (theme) {
+    case T::CLASSIC:
+      return "classic";
+    case T::MINIMAL:
+      return "minimal";
+    case T::DASHBOARD:
+      return "dashboard";
+    case T::LYRA:
+      return "lyra";
+    case T::LYRA_3_COVERS:
+      return "lyra-extended";
+    case T::LYRA_CAROUSEL:
+      return "lyra-carousel";
+    case T::ROUNDEDRAFF:
+      return "roundedraff";
+    case T::COVER_GRID:
+      return "cover-grid";
+    case T::QUIET:
+      return "quiet";
+    default:
+      return nullptr;
+  }
 }
 
+bool isFeatured(const uint8_t theme) { return theme == T::QUIET || theme == T::LYRA_CAROUSEL; }
+
+std::string previewPath(const char* key) {
+  if (!key || !*key) return {};
+  std::string path = ThemePickerActivity::PREVIEW_DIR;
+  path += '/';
+  path += key;
+  path += ".bmp";
+  return path;
+}
+
+constexpr int kNameFont = UI_12_FONT_ID;
+constexpr int kTagFont = SMALL_FONT_ID;
+constexpr int kDotSize = 8;
+constexpr int kDotGap = 6;
+constexpr int kMaxDots = 14;  // more choices than this: show "3 / 20" instead of dots
+constexpr int kChevronSize = 18;
+constexpr int kGap = 10;
+}  // namespace
+
 ThemePickerActivity::ThemePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : Activity("ThemePicker", renderer, mappedInput),
-      uiTarget(makeUiTarget(renderer)),
-      app(uiTarget, uiTarget.deviceContext()) {}
+    : Activity("ThemePicker", renderer, mappedInput) {}
 
 void ThemePickerActivity::onEnter() {
   Activity::onEnter();
-  // Built once on entry: at most 8 themes + 33 frame rows, freed on exit.
-  rows.clear();
-  HomeThemes::Entry themes[HomeThemes::MAX_THEMES];
-  const int themeCount = HomeThemes::available(themes);
-  std::vector<std::string> frames;
-  HomeFrame::list(frames);
-  std::vector<std::string> layouts;
-  ThemeLayouts::list(layouts);
-  rows.reserve(static_cast<size_t>(themeCount) + layouts.size() + frames.size() + 1);
-  for (int i = 0; i < themeCount; ++i) {
-    // "Custom" is not a row of its own: each layout file under /themes is.
-    if (themes[i].value == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) continue;
-    rows.push_back({true, themes[i].value, I18N.get(themes[i].name), {}});
-  }
-  for (const auto& file : layouts) {
-    rows.push_back({true, CrossPointSettings::UI_THEME::CUSTOM_LAYOUT, ThemeLayouts::displayName(file), file});
-  }
-  firstFrameRow = static_cast<int>(rows.size());
-  rows.push_back({false, 0, tr(STR_FRAME_NONE), {}});
-  for (const auto& file : frames) rows.push_back({false, 0, HomeFrame::displayName(file), file});
+  // Built once on entry (a dozen themes, up to HomeFrame::MAX_FRAMES frames), freed in onExit().
+  themes.clear();
+  frames.clear();
+  HomeThemes::Entry entries[HomeThemes::MAX_THEMES];
+  const int themeCount = HomeThemes::available(entries);
+  std::vector<std::string> frameFiles;
+  HomeFrame::list(frameFiles);
 
-  selectorIndex = 0;
-  for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-    if (rows[i].isTheme && isCurrent(rows[i])) selectorIndex = i;
+  themes.reserve(static_cast<size_t>(themeCount));
+  // Featured themes first, in table order, then the rest.
+  for (const bool featuredPass : {true, false}) {
+    for (int i = 0; i < themeCount; ++i) {
+      const uint8_t value = entries[i].value;
+      if (isFeatured(value) != featuredPass) continue;
+      themes.push_back({value, featuredPass, I18N.get(entries[i].name), {}, previewPath(previewKey(value))});
+    }
   }
-  topIndex = 0;
-  initialViewportPending = true;
-  uiReady = false;
-  applySharedUiTheme(app, uiTarget);
-  app.on(ACTION_ROW, &ThemePickerActivity::onRowEvent, this);
-  app.setScreen(&ThemePickerActivity::pickerScreen, this);
+
+  frames.reserve(frameFiles.size() + 1);
+  frames.push_back({0, false, tr(STR_FRAME_NONE), {}, {}});
+  for (const auto& file : frameFiles) {
+    frames.push_back({0, false, HomeFrame::displayName(file), file, std::string(HomeFrame::DIR) + "/" + file});
+  }
+
+  themeIndex = 0;
+  for (int i = 0; i < static_cast<int>(themes.size()); ++i) {
+    if (isThemeInUse(themes[i])) themeIndex = i;
+  }
+  frameIndex = 0;
+  for (int i = 0; i < static_cast<int>(frames.size()); ++i) {
+    if (frames[i].fileName == HomeFrame::current()) frameIndex = i;
+  }
+  step = Step::Theme;
   requestUpdate();
 }
 
-bool ThemePickerActivity::isCurrent(const Row& row) const {
-  if (row.isTheme && row.themeValue == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) {
-    return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT && row.fileName == ThemeLayouts::current();
-  }
-  if (row.isTheme) return row.themeValue == SETTINGS.uiTheme;
-  return row.fileName == HomeFrame::current();
+void ThemePickerActivity::onExit() {
+  themes.clear();
+  themes.shrink_to_fit();
+  frames.clear();
+  frames.shrink_to_fit();
+  Activity::onExit();
 }
 
-void ThemePickerActivity::choose() {
-  if (selectorIndex < 0 || selectorIndex >= static_cast<int>(rows.size())) return;
-  const Row& row = rows[selectorIndex];
-  ActivityResult result;
-  if (isCurrent(row)) {
-    result.isCancelled = true;
-  } else if (row.isTheme) {
-    if (row.themeValue == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT) ThemeLayouts::set(row.fileName.c_str());
-    HomeThemes::apply(row.themeValue);
-  } else {
-    HomeFrame::set(row.fileName.c_str());
+bool ThemePickerActivity::isThemeInUse(const Choice& choice) const { return choice.themeValue == SETTINGS.uiTheme; }
+
+void ThemePickerActivity::move(const int delta) {
+  const int total = static_cast<int>(current().size());
+  if (total <= 1) return;
+  index() = (index() + delta + total) % total;
+  requestUpdate();
+}
+
+void ThemePickerActivity::next() {
+  if (step == Step::Theme) {
+    if (themes.empty()) return;
+    step = Step::Frame;
+    requestUpdate();
+    return;
   }
+  finishWizard();
+}
+
+void ThemePickerActivity::back() {
+  if (step == Step::Frame) {
+    step = Step::Theme;
+    requestUpdate();
+    return;
+  }
+  ActivityResult result;
+  result.isCancelled = true;
   setResult(std::move(result));
   finish();
 }
 
-void ThemePickerActivity::onRowEvent(const fui::ActionEvent& event, void* user) {
-  auto* self = static_cast<ThemePickerActivity*>(user);
-  if (event.value < 0 || event.value >= static_cast<int>(self->rows.size())) return;
-  self->selectorIndex = event.value;
-  self->app.clearTapFlash();
-  self->choose();
+void ThemePickerActivity::finishWizard() {
+  ActivityResult result;
+  bool changed = false;
+  if (themeIndex >= 0 && themeIndex < static_cast<int>(themes.size())) {
+    const Choice& theme = themes[themeIndex];
+    if (!isThemeInUse(theme)) {
+      HomeThemes::apply(theme.themeValue);
+      changed = true;
+    }
+  }
+  if (frameIndex >= 0 && frameIndex < static_cast<int>(frames.size())) {
+    const Choice& frame = frames[frameIndex];
+    if (frame.fileName != HomeFrame::current()) {
+      if (!HomeFrame::set(frame.fileName.c_str())) LOG_ERR("THM", "Frame choice not saved");
+      changed = true;
+    }
+  }
+  result.isCancelled = !changed;
+  setResult(std::move(result));
+  finish();
 }
 
 void ThemePickerActivity::loop() {
@@ -97,91 +172,162 @@ void ThemePickerActivity::loop() {
   const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput, safe);
   if (TouchHeaderBackButton::wasTapped(mappedInput, header) ||
       mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    ActivityResult result;
-    result.isCancelled = true;
-    setResult(std::move(result));
-    finish();
+    back();
     return;
   }
-  if (uiReady) {
-    const fui::InputSnapshot snap = touchSnapshotFrom(mappedInput);
-    if (snap.touchPressed || snap.touchReleased) {
-      const auto event = app.route(snap);
-      if (app.invalidated()) requestUpdate();
-      if (event) return;
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    next();
+    return;
+  }
+  // Touch: swipe or tap the outer thirds to move, tap the middle to go on.
+  const auto swipe = mappedInput.wasSwipe();
+  if (swipe == MappedInputManager::SwipeDir::Left) {
+    move(+1);
+    return;
+  }
+  if (swipe == MappedInputManager::SwipeDir::Right) {
+    move(-1);
+    return;
+  }
+  int tx = 0;
+  int ty = 0;
+  if (mappedInput.wasScreenTapped(tx, ty) && ty > header.y + header.height) {
+    const int third = renderer.getScreenWidth() / 3;
+    if (tx < third) {
+      move(-1);
+    } else if (tx >= 2 * third) {
+      move(+1);
+    } else {
+      next();
     }
+    return;
   }
-  const int total = static_cast<int>(rows.size());
-  const auto moveSelection = [this, total](const int index) {
-    selectorIndex = index;
-    topIndex = followListSelection(selectorIndex, topIndex, visibleRows, total);
-    requestUpdate();
-  };
-  buttonNavigator.onNextRelease([&] { moveSelection(ButtonNavigator::nextIndex(selectorIndex, total)); });
-  buttonNavigator.onPreviousRelease([&] { moveSelection(ButtonNavigator::previousIndex(selectorIndex, total)); });
-  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) choose();
+  buttonNavigator.onNextRelease([this] { move(+1); });
+  buttonNavigator.onPreviousRelease([this] { move(-1); });
 }
 
-void ThemePickerActivity::pickerScreen(UiApp::ScreenType& screen, void* user) {
-  static_cast<ThemePickerActivity*>(user)->buildPickerScreen(screen);
+Rect ThemePickerActivity::previewBox(const Rect& content, const int textBlockHeight) const {
+  // Screen-shaped box, as large as fits between the chevrons and above the text.
+  const int screenW = renderer.getScreenWidth();
+  const int screenH = renderer.getScreenHeight();
+  const int maxW = std::max(1, content.width - 2 * (kChevronSize + 2 * kGap));
+  const int maxH = std::max(1, content.height - textBlockHeight - 2 * kGap);
+  int w = maxW;
+  int h = w * screenH / std::max(1, screenW);
+  if (h > maxH) {
+    h = maxH;
+    w = h * screenW / std::max(1, screenH);
+  }
+  return Rect{content.x + (content.width - w) / 2, content.y + kGap, w, h};
 }
 
-void ThemePickerActivity::buildPickerScreen(UiApp::ScreenType& screen) {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  setUiContentMargin(screen, renderer,
-                     fui::Insets{static_cast<int16_t>(TouchHeaderBackButton::contentTop(renderer, mappedInput, safe.y)),
-                                 static_cast<int16_t>(renderer.getScreenWidth() - safe.x - safe.width),
-                                 static_cast<int16_t>(renderer.getScreenHeight() - safe.y - safe.height),
-                                 static_cast<int16_t>(safe.x)});
-  screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
-  fui::ListProps props;
-  props.labelText = screen.theme().bodyText;
-  const auto fit = configureUiList(props, screen.theme(), screen.body());
-  // Section headings take extra height; keep one row spare so the last never clips.
-  visibleRows = std::max(1, fit - 1);
-  const int total = static_cast<int>(rows.size());
-  topIndex = initialViewportPending ? followListSelection(selectorIndex, 0, visibleRows, total)
-                                    : scrollListBy(topIndex, 0, visibleRows, total);
-  initialViewportPending = false;
-  const int drawCount = std::min({visibleRows, static_cast<int>(WINDOW_SIZE), total - topIndex});
-  for (int i = 0; i < drawCount; ++i) {
-    const Row& row = rows[topIndex + i];
-    auto& item = itemWindow[i];
-    item = fui::ListItem{};
-    item.label = row.label.c_str();
-    item.value = isCurrent(row) ? tr(STR_IN_USE) : nullptr;
-    item.actionValue = static_cast<int16_t>(topIndex + i);
-    const int index = topIndex + i;
-    if (index == 0) item.sectionHeading = tr(STR_UI_THEME);
-    if (index == firstFrameRow) item.sectionHeading = tr(STR_FRAME);
+bool ThemePickerActivity::drawPreview(const std::string& path, const Rect& box, bool* greys) const {
+  if (path.empty()) return false;
+  FsFile file;
+  if (!Storage.openFileForRead("THM", path, file)) return false;
+  Bitmap bitmap(file);
+  bool drawn = false;
+  if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+    // Previews are made at about two-thirds of the screen; centre whatever size it is in the box.
+    const float scale = std::min(1.0f, std::min(static_cast<float>(box.width) / bitmap.getWidth(),
+                                                static_cast<float>(box.height) / bitmap.getHeight()));
+    const int w = static_cast<int>(bitmap.getWidth() * scale);
+    const int h = static_cast<int>(bitmap.getHeight() * scale);
+    drawn =
+        renderer.drawBitmap(bitmap, box.x + (box.width - w) / 2, box.y + (box.height - h) / 2, box.width, box.height);
+    if (greys != nullptr) *greys = drawn && bitmap.hasGreyscale();
+  } else {
+    LOG_ERR("THM", "Preview unreadable: %s", path.c_str());
   }
-  props.items = itemWindow.data();
-  props.count = static_cast<uint16_t>(drawCount);
-  props.selectedIndex = selectorIndex - topIndex;
-  props.action = ACTION_ROW;
-  props.inputMask = fui::InputTouch;
-  props.topIndex = 0;
-  screen.list(props);
-  fui::drawListScrollIndicator(screen.target(), screen.body(), static_cast<size_t>(total), visibleRows, topIndex,
-                               screen.theme().listScrollWidth, screen.theme().listScrollSide,
-                               screen.theme().listScrollInset);
+  file.close();
+  return drawn;
+}
+
+void ThemePickerActivity::drawChevron(const int x, const int y, const int size, const bool pointsLeft) const {
+  const int tipX = pointsLeft ? x : x + size / 2;
+  const int baseX = pointsLeft ? x + size / 2 : x;
+  renderer.drawLine(baseX, y - size / 2, tipX, y, 3, true);
+  renderer.drawLine(tipX, y, baseX, y + size / 2, 3, true);
 }
 
 void ThemePickerActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput, safe);
-  if (mappedInput.hasTouchHardware()) {
-    TouchHeaderBackButton::draw(renderer, uiTarget, header, tr(STR_HOME_THEME), true);
-  } else {
-    GUI.drawHeader(renderer, header, tr(STR_HOME_THEME), nullptr, true);
+  const bool themeStep = step == Step::Theme;
+  const char* title = themeStep ? tr(STR_UI_THEME) : tr(STR_FRAME);
+  const char* stepLabel = themeStep ? "1/2" : "2/2";
+  GUI.drawHeader(renderer, header, title, stepLabel, true);
+
+  const auto& list = current();
+  const int total = static_cast<int>(list.size());
+  const int selected = std::clamp(index(), 0, std::max(0, total - 1));
+  const Rect content{safe.x, header.y + header.height, safe.width,
+                     std::max(0, safe.y + safe.height - header.y - header.height)};
+
+  const int nameLine = renderer.getLineHeight(kNameFont);
+  const int tagLine = renderer.getLineHeight(kTagFont);
+  const int textBlock = nameLine + tagLine + kGap + kDotSize + kGap;
+  const Rect box = previewBox(content, textBlock);
+
+  bool previewGreys = false;
+  std::string greyPath;
+  if (total > 0) {
+    const Choice& choice = list[selected];
+    // Step 2 with "No frame" previews the theme chosen in step 1.
+    const std::string& path = (!themeStep && choice.fileName.empty() && themeIndex < static_cast<int>(themes.size()))
+                                  ? themes[themeIndex].preview
+                                  : choice.preview;
+    greyPath = path;
+    if (!drawPreview(path, box, &previewGreys)) {
+      // Placeholder card: the name in the middle of a screen-shaped outline.
+      renderer.drawRoundedRect(box.x, box.y, box.width, box.height, 2, 8, true);
+      const int w = renderer.getTextWidth(kNameFont, choice.label.c_str(), EpdFontFamily::BOLD);
+      renderer.drawText(kNameFont, box.x + (box.width - w) / 2, box.y + (box.height - nameLine) / 2,
+                        choice.label.c_str(), true, EpdFontFamily::BOLD);
+    } else {
+      renderer.drawRect(box.x - 1, box.y - 1, box.width + 2, box.height + 2, 1, true);
+    }
+
+    if (total > 1) {
+      const int midY = box.y + box.height / 2;
+      drawChevron(box.x - kGap - kChevronSize, midY, kChevronSize * 2, true);
+      drawChevron(box.x + box.width + kGap, midY, kChevronSize * 2, false);
+    }
+
+    int y = box.y + box.height + kGap;
+    renderer.drawCenteredText(kNameFont, y, choice.label.c_str(), true, EpdFontFamily::BOLD);
+    y += nameLine;
+    const bool inUse = themeStep ? isThemeInUse(choice) : choice.fileName == HomeFrame::current();
+    const char* tag = inUse ? tr(STR_IN_USE) : (choice.featured ? tr(STR_FEATURED) : nullptr);
+    if (tag) renderer.drawCenteredText(kTagFont, y, tag);
+    y += tagLine + kGap;
+
+    if (total <= kMaxDots) {
+      const int dotsW = total * kDotSize + (total - 1) * kDotGap;
+      int x = content.x + (content.width - dotsW) / 2;
+      for (int i = 0; i < total; ++i) {
+        if (i == selected) {
+          renderer.fillRect(x, y, kDotSize, kDotSize, true);
+        } else {
+          renderer.drawRect(x, y, kDotSize, kDotSize, true);
+        }
+        x += kDotSize + kDotGap;
+      }
+    } else {
+      char counter[16];
+      snprintf(counter, sizeof(counter), "%d / %d", selected + 1, total);
+      renderer.drawCenteredText(kTagFont, y, counter);
+    }
   }
-  uiReady = false;
-  renderUiApp(app, uiTarget);
-  uiReady = true;
+
   const auto labels =
-      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+      mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), themeStep ? tr(STR_NEXT_STEP) : tr(STR_DONE),
+                            tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
   renderer.displayBuffer();
+  if (previewGreys) {
+    // A 4-tone frame: a second pass shows its true greys, as Home does.
+    ReaderUtils::renderAntiAliased(renderer, [this, &greyPath, &box] { drawPreview(greyPath, box, nullptr); });
+  }
 }

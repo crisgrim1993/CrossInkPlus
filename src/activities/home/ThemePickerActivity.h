@@ -1,51 +1,60 @@
 #pragma once
-#include <FreeInkApp.h>
 #include <FreeInkUIGfxRenderer.h>
 
-#include <array>
-#include <atomic>
 #include <string>
 #include <vector>
 
 #include "activities/Activity.h"
+#include "components/themes/BaseTheme.h"
 #include "util/ButtonNavigator.h"
 #include "util/HomeFrame.h"
 #include "util/HomeThemes.h"
 
-// Home > Theme: pick a UI theme (or a layout file from /themes) and an optional decorative frame. The result
-// is cancelled when nothing changed; otherwise Home rebuilds itself.
+// Home > Theme: a two-step wizard. Step 1 picks a UI theme, step 2 a decorative frame. Each step shows a large preview
+// of the highlighted choice in the middle of the screen; Left/Right move, Select goes on, Back goes back. The result is
+// cancelled when nothing changed; otherwise Home rebuilds itself.
+//
+// Previews are small 1-bit BMPs on the SD card (PREVIEW_DIR/<key>.bmp), so new
+// looks need no firmware. A frame's preview is the frame file itself. A missing
+// preview shows a plain placeholder card with the name.
 class ThemePickerActivity final : public Activity {
-  using UiApp = freeink::ui::FreeInkApp<20, 4>;
+ public:
+  static constexpr const char* PREVIEW_DIR = "/themes/previews";
 
-  struct Row {
-    bool isTheme;
-    uint8_t themeValue;    // when isTheme
+ private:
+  struct Choice {
+    uint8_t themeValue;    // theme rows only
+    bool featured;         // shown with a "Featured" tag and listed first
     std::string label;     // display name
-    std::string fileName;  // frame file ("" = no frame), or layout file for Custom rows
+    std::string fileName;  // frame file for frames ("" = no frame)
+    std::string preview;   // full SD path of the preview image ("" = none)
   };
 
-  ButtonNavigator buttonNavigator;
-  freeink::ui::GfxRendererTarget uiTarget;
-  UiApp app;
-  std::atomic<bool> uiReady{false};
-  std::vector<Row> rows;
-  int firstFrameRow = 0;
-  int selectorIndex = 0;
-  int visibleRows = 1;
-  int topIndex = 0;
-  bool initialViewportPending = true;
-  static constexpr size_t WINDOW_SIZE = 20;
-  std::array<freeink::ui::ListItem, WINDOW_SIZE> itemWindow{};
+  enum class Step : uint8_t { Theme, Frame };
 
-  static void pickerScreen(UiApp::ScreenType& screen, void* user);
-  static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
-  void buildPickerScreen(UiApp::ScreenType& screen);
-  bool isCurrent(const Row& row) const;
-  void choose();
+  ButtonNavigator buttonNavigator;
+  std::vector<Choice> themes;
+  std::vector<Choice> frames;
+  Step step = Step::Theme;
+  int themeIndex = 0;
+  int frameIndex = 0;
+
+  std::vector<Choice>& current() { return step == Step::Theme ? themes : frames; }
+  int& index() { return step == Step::Theme ? themeIndex : frameIndex; }
+  bool isThemeInUse(const Choice& choice) const;
+  void move(int delta);
+  void next();
+  void back();
+  void finishWizard();
+  Rect previewBox(const Rect& content, int textBlockHeight) const;
+  // greys (optional) is set when the drawn image has grey levels and needs a grey pass.
+  bool drawPreview(const std::string& path, const Rect& box, bool* greys) const;
+  void drawChevron(int x, int y, int size, bool pointsLeft) const;
 
  public:
   ThemePickerActivity(GfxRenderer& renderer, MappedInputManager& mappedInput);
   void onEnter() override;
+  void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
 };

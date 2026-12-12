@@ -1246,6 +1246,8 @@ bool CrossPointSettings::loadFromBinaryFile() {
       // readAndValidate's no-op-on-invalid behaviour.
       uint8_t rawTheme = LYRA;
       serialization::readPod(inputFile, rawTheme);
+      // 8-10 were Cover, Quiet and Custom in pre-1.0 InkyDinky test builds; all of them become Quiet.
+      if (rawTheme >= 8 && rawTheme <= 10) rawTheme = QUIET;
       uiTheme = (rawTheme < UI_THEME_COUNT) ? rawTheme : static_cast<uint8_t>(LYRA);
     }
     if (++settingsRead >= fileSettingsCount) break;

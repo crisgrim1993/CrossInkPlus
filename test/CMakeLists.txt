@@ -201,7 +201,6 @@ add_subdirectory(plugin_bundle)
 add_test(NAME PluginDownloadLifecycleRegression
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/scripts/test_plugin_download_lifecycle.py)
 add_subdirectory(plugin_picker_layout)
-add_subdirectory(cover_layout)
 add_subdirectory(passage_extractor)
 add_subdirectory(plugin_details)
 add_subdirectory(reader_session)

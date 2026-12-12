@@ -5,7 +5,6 @@
 
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
-#include "util/ThemeLayouts.h"
 
 namespace HomeThemes {
 namespace {
@@ -20,20 +19,14 @@ constexpr Entry ALL[] = {
     {T::LYRA_CAROUSEL, StrId::STR_THEME_LYRA_CAROUSEL},
     {T::ROUNDEDRAFF, StrId::STR_THEME_ROUNDEDRAFF},
     {T::COVER_GRID, StrId::STR_THEME_COVER_GRID},
-    {T::FULL_COVER, StrId::STR_THEME_COVER},
     {T::QUIET, StrId::STR_THEME_QUIET},
-    {T::CUSTOM_LAYOUT, StrId::STR_THEME_CUSTOM},
 };
 static_assert(sizeof(ALL) / sizeof(ALL[0]) <= MAX_THEMES, "theme table exceeds capacity");
 
 bool isAvailable(const uint8_t theme) {
-  // Custom only appears once there is a layout file to show.
-  if (theme == T::CUSTOM_LAYOUT && !ThemeLayouts::hasAny()) return false;
   if (theme == T::COVER_GRID) return UITheme::supportsCoverGrid();
   // Matches SettingsList: button-only themes are hidden on touch devices.
-  if (gpio.hasTouch() && (theme == T::CLASSIC || theme == T::ROUNDEDRAFF || theme == T::FULL_COVER ||
-                           theme == T::QUIET ||
-                           theme == T::CUSTOM_LAYOUT)) {
+  if (gpio.hasTouch() && (theme == T::CLASSIC || theme == T::ROUNDEDRAFF || theme == T::QUIET)) {
     return false;
   }
   return true;

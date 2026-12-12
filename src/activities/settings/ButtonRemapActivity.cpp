@@ -223,9 +223,7 @@ bool ButtonRemapActivity::usesLyraValueBadge() const {
     case CrossPointSettings::UI_THEME::LYRA_3_COVERS:
     case CrossPointSettings::UI_THEME::LYRA_CAROUSEL:
     case CrossPointSettings::UI_THEME::MINIMAL:
-    case CrossPointSettings::UI_THEME::FULL_COVER:
     case CrossPointSettings::UI_THEME::QUIET:
-    case CrossPointSettings::UI_THEME::CUSTOM_LAYOUT:
       return true;
     default:
       return false;

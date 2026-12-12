@@ -66,4 +66,9 @@ class InsetScope {
 // Draws the chosen frame over the frame buffer. Returns false when no frame
 // is chosen or it cannot be drawn (wrong size, missing or unreadable file).
 bool draw(GfxRenderer& renderer);
+
+// True when the chosen frame is a 4-tone (2-bit) BMP. Home then adds a grey pass
+// after its black-and-white refresh so the frame shows its true greys; a 1-bit
+// frame needs no extra refresh.
+bool hasGreys(const GfxRenderer& renderer);
 }  // namespace HomeFrame

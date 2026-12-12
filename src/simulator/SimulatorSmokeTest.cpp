@@ -35,10 +35,10 @@
 #include "activities/home/ShortsActivity.h"
 #include "activities/home/ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
+#include "activities/settings/SortBooksActivity.h"
 #include "util/DictionaryRegistry.h"
 #include "util/Favourites.h"
 #include "util/HomeFrame.h"
-#include "util/ThemeLayouts.h"
 #include "util/ImageDisplayMode.h"
 #include "util/MyWords.h"
 #include "util/WordSelectNavigator.h"
@@ -2995,8 +2995,7 @@ namespace {
 constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
                                           CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
                                           CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::MINIMAL,
-                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::FULL_COVER,
-                                          CrossPointSettings::QUIET};
+                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::QUIET};
 
 enum class SmokeStep : uint8_t {
   Start,
@@ -3046,15 +3045,14 @@ enum class SmokeStep : uint8_t {
   FrontlightLayoutRendered,
   ThemeHome,
   HomeGallery,
-  HomeGalleryCards,
-  HomeGalleryCardsCapture,
-  HomeGalleryLayouts,
-  HomeGalleryLayoutCapture,
   HomeGalleryMyWords,
   HomeGalleryLibrary,
+  HomeGalleryLibraryMenu,
+  HomeGallerySortBooks,
   HomeGalleryFiles,
   HomeGalleryShorts,
   HomeGalleryPicker,
+  HomeGalleryPickerFrame,
   ThemeSettings,
   ThemeReturned,
   ThemeFresh,
@@ -3511,9 +3509,6 @@ class SimulatorSmokeTest {
   uint32_t aboutSnapshotUptime = 0;
   unsigned homeThemePass = 0;
   unsigned homeGalleryPass = 0;
-  unsigned homeGalleryCards = 0;
-  size_t homeGalleryLayout = 0;
-  std::vector<std::string> homeGalleryLayoutFiles;
   bool homeGalleryLibraryShown = false;
   unsigned calibrationPhase = 0;
   unsigned receiveFolderPhase = 0;
@@ -10077,12 +10072,13 @@ class SimulatorSmokeTest {
             }
             if (!HomeFrame::set(source.filename().string().c_str())) fail("Cannot choose gallery frame");
           }
-          if (const char* layouts = std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAYOUTS")) {
-            // Layout JSON files copied onto the simulated card, as a user would put them in /themes.
-            std::filesystem::create_directories("fs_/themes");
-            for (const auto& entry : std::filesystem::directory_iterator(layouts)) {
-              if (entry.path().extension() == ".json")
-                std::filesystem::copy_file(entry.path(), std::filesystem::path("fs_/themes") / entry.path().filename(),
+          if (const char* previews = std::getenv("CROSSINK_SIMULATOR_SMOKE_THEME_PREVIEWS")) {
+            // Theme picker preview images, as shipped in /themes/previews on the card.
+            std::filesystem::create_directories("fs_/themes/previews");
+            for (const auto& entry : std::filesystem::directory_iterator(previews)) {
+              if (entry.path().extension() == ".bmp")
+                std::filesystem::copy_file(entry.path(),
+                                           std::filesystem::path("fs_/themes/previews") / entry.path().filename(),
                                            std::filesystem::copy_options::overwrite_existing);
             }
           }
@@ -11419,80 +11415,6 @@ class SimulatorSmokeTest {
         break;
       }
 
-      case SmokeStep::HomeGalleryCards: {
-        static constexpr int kPresses[] = {1, 3, 6};  // cumulative: the last one wraps round the row
-        if (homeGalleryCards >= sizeof(kPresses) / sizeof(kPresses[0])) {
-          if (std::getenv("CROSSINK_SIMULATOR_SMOKE_HOME_LAYOUTS") != nullptr) {
-            // Each layout file on the simulated card, shown as the Custom theme.
-            ThemeLayouts::list(homeGalleryLayoutFiles);
-            homeGalleryLayout = 0;
-            step = SmokeStep::HomeGalleryLayouts;
-            break;
-          }
-          // My Words with a few saved words, then the Library, then the picker.
-          MyWords::setActiveBook("The Lighthouse Keeper");
-          for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
-          MyWords::clearActiveBook();
-          activityManager.replaceActivity(
-              std::make_unique<MyWordsActivity>(renderer, mappedInputManager, std::string{}));
-          queueStep("My Words", SmokeStep::HomeGalleryMyWords, 12);
-          break;
-        }
-        const int count = kPresses[homeGalleryCards] - (homeGalleryCards ? kPresses[homeGalleryCards - 1] : 0);
-        inputScript.clear();
-        for (int i = 0; i < count; ++i) {
-          inputScript.push_back(press(MappedInputManager::Button::Right));
-          inputScript.push_back(release(MappedInputManager::Button::Right));
-          inputScript.push_back(render("Cover next card", 6));
-        }
-        scriptIndex = 0;
-        inputCompletionStep = SmokeStep::HomeGalleryCardsCapture;
-        step = SmokeStep::ReaderInput;
-        break;
-      }
-
-      case SmokeStep::HomeGalleryCardsCapture: {
-        {
-          RenderLock lock;
-          captureStatusBarScreen((std::string("cover-cards-") + std::to_string(homeGalleryCards)).c_str());
-        }
-        ++homeGalleryCards;
-        step = SmokeStep::HomeGalleryCards;
-        break;
-      }
-
-      case SmokeStep::HomeGalleryLayouts: {
-        if (homeGalleryLayout >= homeGalleryLayoutFiles.size()) {
-          // Back to the usual tour: My Words, the Library, then the picker.
-          SETTINGS.uiTheme = CrossPointSettings::UI_THEME::QUIET;
-          UITheme::getInstance().reload();
-          MyWords::setActiveBook("The Lighthouse Keeper");
-          for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
-          MyWords::clearActiveBook();
-          activityManager.replaceActivity(
-              std::make_unique<MyWordsActivity>(renderer, mappedInputManager, std::string{}));
-          queueStep("My Words", SmokeStep::HomeGalleryMyWords, 12);
-          break;
-        }
-        if (!ThemeLayouts::set(homeGalleryLayoutFiles[homeGalleryLayout].c_str())) fail("Cannot choose layout file");
-        SETTINGS.uiTheme = CrossPointSettings::UI_THEME::CUSTOM_LAYOUT;
-        UITheme::getInstance().reload();
-        activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
-        queueStep("Custom layout", SmokeStep::HomeGalleryLayoutCapture, 40);
-        break;
-      }
-
-      case SmokeStep::HomeGalleryLayoutCapture: {
-        {
-          RenderLock lock;
-          const std::string stem = std::filesystem::path(homeGalleryLayoutFiles[homeGalleryLayout]).stem().string();
-          captureStatusBarScreen(("layout-" + stem).c_str());
-        }
-        ++homeGalleryLayout;
-        step = SmokeStep::HomeGalleryLayouts;
-        break;
-      }
-
       case SmokeStep::HomeGalleryMyWords: {
         {
           RenderLock lock;
@@ -11510,8 +11432,14 @@ class SimulatorSmokeTest {
         }
         if (!homeGalleryLibraryShown) {
           homeGalleryLibraryShown = true;
-          activityManager.goToLibrary(/*favourites=*/true);
-          queueStep("Favourites", SmokeStep::HomeGalleryLibrary, 90);
+          // Left opens the sort picker; captured next, then the menu and Jump to.
+          inputScript.clear();
+          inputScript.push_back(press(MappedInputManager::Button::Left));
+          inputScript.push_back(release(MappedInputManager::Button::Left));
+          inputScript.push_back(render("Library sort", 12));
+          scriptIndex = 0;
+          inputCompletionStep = SmokeStep::HomeGalleryLibraryMenu;
+          step = SmokeStep::ReaderInput;
           break;
         }
         // What a phone upload leaves behind: books filed under /Books/<Author>/.
@@ -11532,6 +11460,52 @@ class SimulatorSmokeTest {
         break;
       }
 
+      case SmokeStep::HomeGalleryLibraryMenu: {
+        static int libraryStage = 0;
+        static const char* const libraryShots[] = {"library-sort", "library-by-author", "library-menu",
+                                                   "library-jump-to"};
+        {
+          RenderLock lock;
+          captureStatusBarScreen(libraryShots[libraryStage]);
+        }
+        const auto tap = [&](MappedInputManager::Button button, int times) {
+          for (int i = 0; i < times; ++i) {
+            inputScript.push_back(press(button));
+            inputScript.push_back(release(button));
+            inputScript.push_back(render("Library step", 10));
+          }
+        };
+        if (libraryStage < 3) {
+          inputScript.clear();
+          if (libraryStage == 0) {
+            tap(MappedInputManager::Button::Down, 3);  // Z-A, Date Added, Title -> Author (Last Name)
+            tap(MappedInputManager::Button::Confirm, 1);
+          } else if (libraryStage == 1) {
+            tap(MappedInputManager::Button::Right, 1);
+          } else {
+            tap(MappedInputManager::Button::Confirm, 1);  // Jump to is the first menu entry
+          }
+          ++libraryStage;
+          scriptIndex = 0;
+          inputCompletionStep = SmokeStep::HomeGalleryLibraryMenu;
+          step = SmokeStep::ReaderInput;
+          break;
+        }
+        activityManager.goToLibrary(/*favourites=*/true);
+        queueStep("Favourites", SmokeStep::HomeGalleryLibrary, 90);
+        break;
+      }
+
+      case SmokeStep::HomeGallerySortBooks: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("sort-books");
+        }
+        activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
+        queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+        break;
+      }
+
       case SmokeStep::HomeGalleryFiles: {
         {
           RenderLock lock;
@@ -11547,8 +11521,8 @@ class SimulatorSmokeTest {
           RenderLock lock;
           captureStatusBarScreen("shorts");
         }
-        activityManager.replaceActivity(std::make_unique<ThemePickerActivity>(renderer, mappedInputManager));
-        queueStep("Theme picker", SmokeStep::HomeGalleryPicker, 12);
+        activityManager.replaceActivity(std::make_unique<SortBooksActivity>(renderer, mappedInputManager));
+        queueStep("Sort My Books", SmokeStep::HomeGallerySortBooks, 12);
         break;
       }
 
@@ -11557,23 +11531,42 @@ class SimulatorSmokeTest {
           RenderLock lock;
           captureStatusBarScreen("theme-picker");
         }
+        // Next to the wizard's second step: the frame.
+        inputScript.clear();
+        inputScript.push_back(press(MappedInputManager::Button::Confirm));
+        inputScript.push_back(release(MappedInputManager::Button::Confirm));
+        inputScript.push_back(render("Theme picker frame step", 12));
+        scriptIndex = 0;
+        inputCompletionStep = SmokeStep::HomeGalleryPickerFrame;
+        step = SmokeStep::ReaderInput;
+        break;
+      }
+
+      case SmokeStep::HomeGalleryPickerFrame: {
+        {
+          RenderLock lock;
+          captureStatusBarScreen("theme-picker-frame");
+        }
         LOG_INF("SMOKE", "Simulator smoke test passed: Home gallery captured");
         std::_Exit(0);
       }
 
       case SmokeStep::HomeGallery: {
         static const char* const names[] = {"classic",       "lyra",    "lyra-extended", "roundedraff",
-                                            "lyra-carousel", "minimal", "dashboard",     "cover",
-                                            "quiet"};
+                                            "lyra-carousel", "minimal", "dashboard",     "quiet"};
         {
           RenderLock lock;
           const bool framed = HomeFrame::current()[0] != '\0';
           captureStatusBarScreen((std::string(framed ? "framed-" : "home-") + names[homeGalleryPass]).c_str());
         }
         if (++homeGalleryPass >= sizeof(kHomeGalleryThemes)) {
-          // The last theme is Cover: press through its card row, then show the picker.
-          homeGalleryCards = 0;
-          step = SmokeStep::HomeGalleryCards;
+          // Then My Words with a few saved words, the Library, and the picker.
+          MyWords::setActiveBook("The Lighthouse Keeper");
+          for (const char* word : {"liminal", "petrichor", "susurrus", "ephemeral", "halcyon"}) MyWords::add(word);
+          MyWords::clearActiveBook();
+          activityManager.replaceActivity(
+              std::make_unique<MyWordsActivity>(renderer, mappedInputManager, std::string{}));
+          queueStep("My Words", SmokeStep::HomeGalleryMyWords, 12);
           break;
         }
         SETTINGS.uiTheme = kHomeGalleryThemes[homeGalleryPass];

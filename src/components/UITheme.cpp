@@ -20,15 +20,15 @@
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "components/themes/BaseTheme.h"
-#include "util/HomeFrame.h"
-#include "components/themes/cover/CoverTheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/quiet/QuietTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
 
 namespace {
 constexpr char kWidthPlaceholder[] = "[WIDTH]";
@@ -145,13 +145,10 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<DashboardTheme>();
       currentMetrics = &DashboardMetrics::values;
       break;
-    case CrossPointSettings::UI_THEME::FULL_COVER:
-    case CrossPointSettings::UI_THEME::QUIET:   // same page machinery, plain white page (see CoverTheme)
-    case CrossPointSettings::UI_THEME::CUSTOM_LAYOUT:  // layout read from /themes (see ThemeLayouts)
-      LOG_DBG("UI", "Using Cover theme");
-      currentTheme = std::make_unique<CoverTheme>();
-      // Pages with side books let Left/Right switch between three recent books, like the Carousel.
-      currentMetrics = CoverTheme::switchesBooks() ? &CoverMetrics::withBooks : &CoverMetrics::values;
+    case CrossPointSettings::UI_THEME::QUIET:
+      LOG_DBG("UI", "Using Quiet theme");
+      currentTheme = std::make_unique<QuietTheme>();
+      currentMetrics = &QuietMetrics::values;
       break;
     default:
       LOG_ERR("UI", "Unknown theme %d, falling back to Classic", static_cast<int>(type));

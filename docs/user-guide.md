@@ -116,13 +116,12 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 
 The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats** and **Bookmarks**/**Clippings** (when there is something to show), **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**.
 
-**Custom themes:** put layout `.json` files in a `/themes` folder on the SD card and choose one under **Home > Theme**. The format is in [Custom Themes](./custom-themes.md).
 
 **Shorts:** choose **Shorts** in the Home menu for a short passage from a random EPUB in your library, with the book's title and author. Press **Select** (or **Left**/**Down**, or tap the screen) for another passage, or **Right** to open that book. Browsing passages never moves your place in a book. Only EPUBs are used, and the first passage can take a moment while the book is opened.
 
 **Buttons on Home** are the same on every theme: **Back** reads the book on screen, **Select** opens the highlighted item (on Minimal and Dashboard it opens the menu), **Left**/**Right** move (on Minimal and Dashboard they change book), hold **Select** for the next theme and hold **Back** for the next book. Switching theme keeps the book you were looking at.
 
-**Themes and frames:** choose **Theme** in the Home menu to pick any UI theme, and a decorative **Frame** for Home. Hold **Select** on Home to jump to the next theme; hold **Back** to show your next recent book. Frames are 528×792 black-and-white BMP files in `/frames/` on the SD card. White pixels are see-through. Home measures how far the artwork reaches in from each edge (at least 30 pixels are always kept clear) and fits every theme inside the empty space, so thick frames work too. With a thick frame the button hints are drawn on top of it. The **Quiet** theme is a plain white page made for such frames. A number at the start of the name sets the order and is hidden, so `03 Ovals.bmp` appears as **Ovals**. To start reading, see **[Reading Mode](#4-reading-mode)**.
+**Themes and frames:** choose **Theme** in the Home menu. Step 1 shows a large preview of each UI theme (Quiet and Lyra Carousel are featured first); press **Left**/**Right** to look through them and **Select** for step 2, where you choose a decorative **Frame** the same way and press **Select** (Done) to apply both. **Back** returns to step 1, or leaves without changes. Previews are 1-bit BMPs in `/themes/previews/` on the SD card (for example `quiet.bmp`); a theme without one shows its name instead. Hold **Select** on Home to jump to the next theme; hold **Back** to show your next recent book. Frames are 528×792 BMP files in `/frames/` on the SD card, in black and white or in four shades of grey (2-bit); with greys, Home shows the frame in black and white first and its greys a moment later. White pixels are see-through. Home measures how far the artwork reaches in from each edge (at least 30 pixels are always kept clear) and fits every theme inside the empty space, so thick frames work too. With a thick frame the button hints are drawn on top of it. The **Quiet** theme is a plain white page made for such frames. A number at the start of the name sets the order and is hidden, so `03 Ovals.bmp` appears as **Ovals**. To start reading, see **[Reading Mode](#4-reading-mode)**.
 
 To add extra services, open **Home > Plugins**. Plugins are on by default;
 turn them off under **Settings > System > Plugins**. See [Plugins](./sd-plugins.md) for Plugin Hub, manual
@@ -267,8 +266,8 @@ device model and build.
   - "Lyra Extended" - Lyra, but displays 3 books instead of 1 on the **[Home Screen](#31-home-screen)**
   - "Lyra Carousel" - A carousel-based Lyra home layout
   - "RoundedRaff" - A rounded theme with additional visual styling (button devices only)
-  - "Cover" (button devices only) - The current book's cover is the background of Home (inside the frame, if you use one), with the title and progress on a label and a looping row of icon cards floating over it. Left and Right move along the cards, Select opens one, Read opens your book, and holding Back shows your next recent book
   - "Cover Grid" (supported devices, such as Sticky and X4 Pro) - Shows the current book and up to six additional book covers; tap a cover to open that book
+  - "Quiet" (button devices only) - A plain white page made for frames: the current book's cover with the previous and next books beside it, title, author and progress, and the Lyra Carousel's row of icons. Left and Right move through your three recent books, then into the icons
 
   Themes that show reading stats hide those stats while **Track Reading Stats** is off.
 

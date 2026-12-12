@@ -54,9 +54,8 @@ constexpr int kCenterCoverTopInset = (((kCenterCoverMaxH - kDisplayCenterH) / 2)
                                          : 0;
 
 constexpr int kTitleFontId = UI_12_FONT_ID;
-// The selected icon's name: larger when there is room. A decorative frame takes
-// vertical space the footer above it needs, so inside one the small size stays.
-int menuLabelFont() { return HomeFrame::current()[0] != '\0' ? SMALL_FONT_ID : UI_10_FONT_ID; }
+// The selected icon's name, at the theme's original size.
+constexpr int menuLabelFont() { return SMALL_FONT_ID; }
 constexpr int kDotSize = 8;  // px square dot
 constexpr int kDotGap = 6;   // px between dots
 constexpr int kTitleTopClearance = 4;
@@ -213,7 +212,8 @@ CarouselPlan carouselPlan(const GfxRenderer& renderer, const Rect& rect) {
   CarouselPlan plan{1, true};
   if (bottom(2, false) <= limit) {
     plan = {2, false};
-  } else if (bottom(2, true) <= limit) {
+  } else if (bottom(2, true) <= limit || HomeFrame::current()[0] != '\0') {
+    // Inside a frame the books shrink instead, so the title keeps its two lines rather than being cut short.
     plan = {2, true};
   }
   // Too tall (a thick frame): shrink the books by the overflow, and keep them

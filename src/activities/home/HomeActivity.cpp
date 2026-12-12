@@ -38,15 +38,15 @@
 #include "ShortsActivity.h"
 #include "ThemePickerActivity.h"
 #include "activities/reader/MyWordsActivity.h"
+#include "activities/reader/ReaderGrayscale.h"
 #include "components/UITheme.h"
-#include "components/themes/cover/CoverTheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/quiet/QuietTheme.h"
 #include "fontIds.h"
 #include "util/HomeFrame.h"
 #include "util/HomeThemes.h"
-#include "util/ThemeLayouts.h"
 
 namespace {
 constexpr uint32_t CAROUSEL_CACHE_MAGIC = 0x43434152;  // "CCAR"
@@ -355,25 +355,13 @@ bool isDashboardTheme() {
 bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
 
 // True when the page being drawn puts the neighbouring books beside the cover.
-bool showsSideBooks();
+bool isQuietTheme() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::QUIET; }
 
-// How many recent books are selectable stops before the icons (like the Lyra Carousel).
-// Zero unless the page switches books and there is more than one to switch between.
+// How many recent books are selectable stops before the icons on Quiet (like the Lyra Carousel).
+// Zero unless there is more than one book to switch between.
 int coverBookSlots(const std::vector<RecentBook>& books) {
-  if (!CoverTheme::switchesBooks() || books.size() < 2) return 0;
+  if (!isQuietTheme() || books.size() < 2) return 0;
   return std::min(static_cast<int>(books.size()), UITheme::getInstance().getMetrics().homeRecentBooksCount);
-}
-
-bool isCoverTheme() {
-  const auto theme = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);
-  return theme == CrossPointSettings::UI_THEME::FULL_COVER || theme == CrossPointSettings::UI_THEME::QUIET ||
-         theme == CrossPointSettings::UI_THEME::CUSTOM_LAYOUT;
-}
-
-bool showsSideBooks() {
-  if (!isCoverTheme()) return false;
-  const CoverLayout& layout = ThemeLayouts::active();
-  return layout.page == CoverLayout::Page::Quiet && layout.sideBooks;
 }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
@@ -694,8 +682,8 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
       static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
   const bool isMinimal = isMinimalTheme();
   const bool isDashboard = isDashboardTheme();
-  const bool isCover = isCoverTheme();
-  const Rect homeCover = isCover       ? CoverTheme::getHomeCoverRect(renderer)
+  const bool isQuiet = isQuietTheme();
+  const Rect homeCover = isQuiet       ? QuietTheme::getHomeCoverRect(renderer)
                          : isDashboard ? DashboardTheme::getHomeCoverRect(renderer)
                                        : (isMinimal ? MinimalTheme::getHomeCoverRect(renderer) : Rect{});
   const size_t recentBookCount = recentBooks.size();
@@ -776,7 +764,7 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
         // Non-carousel: generate the active theme's thumbnail size.
         const bool supportsExactHomeThumb =
             FsHelpers::hasEpubExtension(book.path) || FsHelpers::hasXtcExtension(book.path);
-        const bool useExactHomeThumb = (isDashboard || isMinimal || isCover) && supportsExactHomeThumb;
+        const bool useExactHomeThumb = (isDashboard || isMinimal || isQuiet) && supportsExactHomeThumb;
         // Never pass fully clipped bounds to converters: zero dimensions select
         // their default thumbnail size instead of the layout's image size.
         if (useExactHomeThumb && (homeCover.width <= 0 || homeCover.height <= 0)) continue;
@@ -822,10 +810,9 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
       }
     }
     // The previous and next books, drawn beside the cover, use the carousel's side thumbnail size.
-    if (isCover && showsSideBooks() && !book.coverBmpPath.empty() && FsHelpers::hasEpubExtension(book.path) &&
-        recentBooks.size() >= 2) {
-      const std::string sidePath = UITheme::getCoverThumbPath(book.coverBmpPath, LyraCarouselTheme::kSideCoverW,
-                                                              LyraCarouselTheme::kSideCoverH);
+    if (isQuiet && !book.coverBmpPath.empty() && FsHelpers::hasEpubExtension(book.path) && recentBooks.size() >= 2) {
+      const std::string sidePath =
+          UITheme::getCoverThumbPath(book.coverBmpPath, LyraCarouselTheme::kSideCoverW, LyraCarouselTheme::kSideCoverH);
       if (!Storage.exists(sidePath.c_str())) {
         Epub epub(book.path, "/.crosspoint");
         showLoadingProgress(10 + progress * progressIncrement);
@@ -882,7 +869,7 @@ void HomeActivity::onEnter() {
   carouselCoverTouchDownWasSelected = false;
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
-  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction() || isCoverTheme();
+  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction() || isQuietTheme();
   backPressSeen = false;
   minimalMenuIndex = 0;
   minimalHomeNavIndex = -1;
@@ -891,10 +878,11 @@ void HomeActivity::onEnter() {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   // Quiet shows the previous and next book beside the cover, so it needs three.
-  const int sideBookCount = showsSideBooks() ? 3 : 0;
+  const int sideBookCount = isQuietTheme() ? 3 : 0;
   const int recentBooksToLoad =
-      coverGridUi ? CoverGridHomeUi::MAX_BOOKS
-                  : std::max({kMaxCachedBooks, metrics.homeRecentBooksCount, sideBookCount});  // same list on every theme
+      coverGridUi
+          ? CoverGridHomeUi::MAX_BOOKS
+          : std::max({kMaxCachedBooks, metrics.homeRecentBooksCount, sideBookCount});  // same list on every theme
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
   gridHasContinueReading = !recentBooks.empty();
@@ -921,8 +909,7 @@ void HomeActivity::onEnter() {
   };
 
   const bool rememberedStillCurrent = !gHomeBookPath.empty() && gHomeBookRecordedFor == APP_STATE.openEpubPath;
-  if (!selectInitialBook(initialBookPath) &&
-      !(rememberedStillCurrent && selectInitialBook(gHomeBookPath))) {
+  if (!selectInitialBook(initialBookPath) && !(rememberedStillCurrent && selectInitialBook(gHomeBookPath))) {
     selectInitialBook(APP_STATE.openEpubPath);
   }
 
@@ -957,7 +944,7 @@ void HomeActivity::onEnter() {
     }
     coverGridUi->begin(recentBooks, hasPlugins, gridHasContinueReading,
                        gridHasContinueReading ? loadRecentBookProgress(recentBooks.front()) : -1.0f);
-  } else if (isCoverTheme()) {
+  } else if (isQuietTheme()) {
     // Books (when they can be switched) come first, then the cards; returning from a card re-selects it.
     const int bookSlots = coverBookSlots(recentBooks);
     selectorIndex = bookSlots > 0 ? std::clamp(lastCarouselBookIndex, 0, bookSlots - 1) : 0;
@@ -1535,7 +1522,7 @@ void HomeActivity::loop() {
     return;
   }
 
-  if (isCoverTheme()) {
+  if (isQuietTheme()) {
     // Cards: Left/Right move through a looping row, Select opens the card,
     // Read opens the book. Holding Select changes theme; holding Back shows the
     // next recent book.
@@ -2344,6 +2331,17 @@ void HomeActivity::render(RenderLock&&) {
     }
     renderer.displayBuffer(initialRefreshMode);
     initialRefreshMode = HalDisplay::FAST_REFRESH;
+    if (HomeFrame::hasGreys(renderer)) {
+      // A 4-tone frame: the refresh above showed its greys as black; a second pass
+      // paints them as true greys, the way the reader anti-aliases text and images.
+      ReaderUtils::renderAntiAliased(renderer, [this, &hintLabels, &hintsDrawn] {
+        HomeFrame::draw(renderer);
+        // Hint boxes over a thick frame stay clear of its greys.
+        if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
+          GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
+        }
+      });
+    }
   };
 
   if (coverGridUi) {
@@ -2367,7 +2365,7 @@ void HomeActivity::render(RenderLock&&) {
     return;
   }
 
-  if (isCoverTheme()) {
+  if (isQuietTheme()) {
     renderer.clearScreen();
     const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
     const int cardCount = static_cast<int>(cards.size());
@@ -2376,18 +2374,19 @@ void HomeActivity::render(RenderLock&&) {
 
     // The cover is cached as one block; the status pill, label and cards are drawn live on top.
     const int screenW = renderer.getScreenWidth();
-    const Rect coverArea = CoverTheme::getHomeCoverCacheRect(renderer);
+    const Rect coverArea = QuietTheme::getHomeCoverCacheRect(renderer);
     coverRectX = coverArea.x;
     coverRectY = coverArea.y;
     coverRectW = coverArea.width;
     coverRectH = coverArea.height;
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
     GUI.drawRecentBookCover(renderer, Rect{0, 0, screenW, renderer.getScreenHeight()}, recentBooks,
-                            bookSlots > 0 ? selectorIndex : 0, coverRendered, coverBufferStored, bufferRestored, std::bind(&HomeActivity::storeCoverBuffer, this),
+                            bookSlots > 0 ? selectorIndex : 0, coverRendered, coverBufferStored, bufferRestored,
+                            std::bind(&HomeActivity::storeCoverBuffer, this),
                             hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent,
                             &globalStats, nullptr);
 
-    static_cast<const CoverTheme&>(GUI).drawStatus(renderer);
+    static_cast<const QuietTheme&>(GUI).drawStatus(renderer);
 
     GUI.drawButtonMenu(
         renderer, Rect{}, cardCount, selectorIndex - bookSlots, [&cards](int index) { return cards[index].label; },
