@@ -267,7 +267,7 @@ device model and build.
   - "Lyra Carousel" - A carousel-based Lyra home layout
   - "RoundedRaff" - A rounded theme with additional visual styling (button devices only)
   - "Cover Grid" (supported devices, such as Sticky and X4 Pro) - Shows the current book and up to six additional book covers; tap a cover to open that book
-  - "Quiet" (button devices only) - A lock screen: your book's cover fills the page, faded, with a large clock and the date, then the title, author, progress and a few reading stats. Back reads, Select opens the menu, Left and Right change book
+  - "Quiet" (button devices only) - Laid out like a phone lock screen: your book's cover fills the page, faded, with the time in the top bar, the title and author at the top and large widgets for progress, time left, time read and your day streak. Back reads, Select opens the menu, Left and Right change book
 
   Themes that show reading stats hide those stats while **Track Reading Stats** is off.
 
@@ -417,6 +417,8 @@ Which entries you see depends on your device. Button devices show **Front Button
 
 #### 3.6.5 OPDS Servers (Multiple Libraries)
 
+InkyDinky starts with **Project Gutenberg** (`https://www.gutenberg.org/ebooks.opds/`) as a ready-made server for free public-domain books. You can remove it, and it will not be added again.
+
 CrossInk supports saving multiple OPDS servers and switching between them when browsing catalogs.
 
 1. Open **Settings > System > OPDS Servers**.
@@ -534,8 +536,8 @@ The sleep screen is what the display shows while the device sleeps. To change it
 | Mode               | Behavior                                                                                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | **None**           | A blank screen.                                                                                                                                        |
-| **Dark** (default) | The CrossInk logo on a dark background.                                                                                                                |
-| **Light**          | The CrossInk logo on a white background.                                                                                                               |
+| **Dark** (default) | The InkyDinky logo on a dark background.                                                                                                                |
+| **Light**          | The InkyDinky logo on a white background.                                                                                                               |
 | **Custom**         | A custom image from the SD card (see below). Falls back to **Dark** if no custom image is found.                                                       |
 | **Cover**          | The cover of the currently open book. Falls back to **Dark** if no book is open.                                                                       |
 | **Cover + Custom** | The cover of the currently open book, shown only while actively reading. Falls back to **Custom** behavior when not reading.                           |
@@ -546,6 +548,7 @@ The sleep screen is what the display shows while the device sleeps. To change it
 | **Minimal Stats**  | A compact sleep screen with recent reading stats, on supported devices; falls back to **Minimal** while tracking is off for the device or recent book. |
 | **Dashboard**      | A dashboard-style sleep screen based on the Dashboard theme.                                                                                           |
 | **Quick Resume**   | Keeps whatever was on the screen (a page or a menu) visible while the device sleeps.                                                                   |
+| **Quiet**          | The Quiet page (faded cover, title, author and reading widgets) inside your Home frame, without the time. Falls back to **Dark** if no book is open. |
 
 The same screen also has **Quick Resume on Timeout**. When it is on, the device uses **Quick Resume** whenever it falls asleep from inactivity (see **Time to Sleep** in [Settings > System > Device](#364-system)), whatever mode you chose above. Pressing Power to sleep still uses your chosen mode.
 

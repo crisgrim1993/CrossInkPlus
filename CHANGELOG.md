@@ -2,6 +2,10 @@
 
 ### Added
 
+- This firmware is now **InkyDinky** 1.0, built on CrossInk and CrossPoint Reader. The boot and sleep screens, the About page (`InkyDinky 1.0, based on CrossInk …`), the File Transfer web pages and the File Transfer hotspot (now `InkyDinky`) carry the new name.
+- New `Quiet` sleep screen: the Quiet page (faded cover, title, author and reading widgets) inside your Home frame, without the time. Choose it under `Settings > Display > Sleep Screen`.
+- The OPDS Browser starts with Project Gutenberg's free catalog, so you can browse and download public-domain books without typing an address. Remove it like any other server; it does not come back.
+
 - Books you send from your phone are filed into `/Books/<Author>/` automatically, reusing the right author folder whatever spelling a book uses and creating folders for new authors. Sending a book that is already filed does not make a second copy, and translators or editors are not treated as authors. The reader then offers to open the book. Turn filing off under `Settings > System > Files & Cache > Sort Uploads by Author`.
 - Tidy an existing card once with `Settings > System > Files & Cache > Sort My Books`. Finished books in `/Read` are left alone. Reading progress, bookmarks, and favourites follow each book, including when a book is renamed or moved from the web page.
 - In Library, Jump to lists every author when sorting by author, co-authors included, and shows all of a person's books, including shared ones.
@@ -9,7 +13,7 @@
 - Get around large libraries faster without typing. In Library, hold Left or Right to jump to the previous or next letter, author initial, series, or genre. Choose `Jump to` in the Library menu to pick a letter, then an author, series, or genre, from a list with book counts.
 - Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
 - Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
-- New `Quiet` theme (button devices): a lock screen. Your book's cover fills the page, faded, with a large clock and the date over it, then the title, author, progress, time left, time read and your reading streak. There are no icons on the page: Back reads, Select opens the menu, Left and Right change book. It stays inside a frame and updates its clock every minute.
+- New `Quiet` theme (button devices), laid out like a phone lock screen: your book's cover fills the page, faded; the time sits in the top bar; the title and author are at the top, and below them large widgets show progress, time left, time read and your day streak, each with a big icon. Text has a white edge instead of boxes, so it stays readable over the cover and inside thick frames. There are no icons to navigate: Back reads, Select opens the menu, Left and Right change book.
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Left/Down, or tap) for another, Right to open the book. Browsing passages never changes where you are in a book. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 

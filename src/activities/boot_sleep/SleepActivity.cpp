@@ -37,13 +37,16 @@
 #include "ImageFolderIndex.h"
 #include "RecentBooksStore.h"
 #include "SleepCoverAssets.h"
+#include "activities/reader/ReaderGrayscale.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
+#include "components/themes/quiet/QuietTheme.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#include "util/HomeFrame.h"
 
 namespace {
 
@@ -590,7 +593,8 @@ void SleepActivity::onEnter() {
   const bool sleepScreenUsesRecentBooks = sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::READING_STATS_SLEEP ||
                                           sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::MINIMAL_SLEEP ||
                                           sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::MINIMAL_STATS_SLEEP ||
-                                          sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::DASHBOARD_SLEEP;
+                                          sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::DASHBOARD_SLEEP ||
+                                          sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUIET_SLEEP;
   const std::string& recentBookPath = currentBookPath.empty() ? APP_STATE.openEpubPath : currentBookPath;
   if (sleepScreenUsesRecentBooks && !recentBookPath.empty()) {
     RECENT_BOOKS.ensureLoaded();
@@ -625,6 +629,8 @@ void SleepActivity::onEnter() {
       return renderMinimalStatsSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::DASHBOARD_SLEEP):
       return renderDashboardSleepScreen();
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::QUIET_SLEEP):
+      return renderQuietSleepScreen();
     default:
       return renderDefaultSleepScreen();
   }
@@ -781,7 +787,7 @@ void SleepActivity::renderDefaultSleepScreen() const {
 
   renderer.clearScreen();
   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSINK), true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(UI_10_FONT_ID, pageHeight / 2 + 70, tr(STR_INKYDINKY), true, EpdFontFamily::BOLD);
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 95, tr(STR_SLEEPING));
 
   // Make sleep screen dark unless light is selected in settings
@@ -1062,6 +1068,28 @@ void SleepActivity::renderDashboardSleepScreen() const {
                         sleepCoverFilterInvertsGeneratedScreen());
   renderer.displayBuffer(HalDisplay::HALF_REFRESH, TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
   monochromeFrame = true;
+}
+
+void SleepActivity::renderQuietSleepScreen() const {
+  const std::string& path = currentBookPath.empty() ? APP_STATE.openEpubPath : currentBookPath;
+  if (path.empty()) return renderDefaultSleepScreen();
+  // Quiet's lock-screen page (faded cover, title, stats) inside the Home frame, without
+  // the clock: a clock would stop at the time the reader went to sleep.
+  const RecentBook book = recentBookForPath(path);
+  const BookReadingStats bookStats = loadBookStatsForPath(path);
+  const GlobalReadingStats globalStats = GlobalReadingStats::load();
+  const float progressPercent = RecentBookProgress::loadPercent(book);
+  {
+    const HomeFrame::InsetScope frameInsets(renderer);
+    renderer.clearScreen();
+    QuietTheme::drawLockScreen(renderer, book, &bookStats, &globalStats, progressPercent, /*showClock=*/false,
+                               /*withHints=*/false);
+    HomeFrame::draw(renderer);
+  }
+  const bool greys = HomeFrame::hasGreys(renderer);
+  renderer.displayBuffer(HalDisplay::HALF_REFRESH, greys ? false : TURN_OFF_SCREEN_AFTER_SLEEP_REFRESH);
+  if (greys) ReaderUtils::renderAntiAliased(renderer, [this] { HomeFrame::draw(renderer); });
+  monochromeFrame = !greys;
 }
 
 void SleepActivity::renderLastScreenSleepScreen() const {

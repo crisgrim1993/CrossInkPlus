@@ -36,7 +36,7 @@ static uint32_t esp_random() { return std::random_device{}(); }
 
 namespace {
 // AP Mode configuration
-constexpr const char* AP_SSID = "CrossPoint-Reader";
+constexpr const char* AP_SSID = "InkyDinky";
 // Hotspot passwords use letters and digits that cannot be confused when read
 // off the screen (no 0/O, 1/l/I). WPA2 needs at least 8 characters.
 constexpr char HOTSPOT_PASSWORD_ALPHABET[] = "abcdefghjkmnpqrstuvwxyz23456789";

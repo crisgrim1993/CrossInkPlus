@@ -25,6 +25,7 @@ TEST(OpdsServerStoreTest, SavesAndReloadsFilenameOptionsWithoutChangingCredentia
   auto& store = OPDS_STORE;
   store.release();
   store.loadFromFile();
+  while (store.getCount() > 0) ASSERT_TRUE(store.removeServer(0));  // drop the starter catalog
   const OpdsFilenameFormat formats[] = {OpdsFilenameFormat::AUTHOR_TITLE, OpdsFilenameFormat::TITLE_AUTHOR,
                                         OpdsFilenameFormat::TITLE_AUTHOR};
   for (size_t i = 0; i < 3; ++i) {
@@ -143,6 +144,7 @@ TEST(OpdsServerStoreTest, InvalidFoldersAndFailedSavesLeaveServerUnchanged) {
   auto& store = OPDS_STORE;
   store.release();
   store.loadFromFile();
+  while (store.getCount() > 0) ASSERT_TRUE(store.removeServer(0));  // drop the starter catalog
   OpdsServer server;
   server.name = "Calibre";
   server.downloadFolder = "/Books/Calibre";
@@ -161,6 +163,20 @@ TEST(OpdsServerStoreTest, InvalidFoldersAndFailedSavesLeaveServerUnchanged) {
   EXPECT_EQ(store.getServer(0)->downloadFolder, "/Books/Calibre");
   EXPECT_FALSE(store.addServer(server));
   EXPECT_EQ(store.getCount(), 1u);
+}
+
+TEST(OpdsServerStoreTest, FirstUseStartsWithProjectGutenbergAndRemembersItsRemoval) {
+  Storage.reset();
+  auto& store = OPDS_STORE;
+  store.release();
+  ASSERT_TRUE(store.loadFromFile());
+  ASSERT_EQ(store.getCount(), 1u);
+  EXPECT_EQ(store.getServer(0)->name, "Project Gutenberg");
+  EXPECT_EQ(store.getServer(0)->url, "https://www.gutenberg.org/ebooks.opds/");
+  ASSERT_TRUE(store.removeServer(0));
+  store.release();
+  store.loadFromFile();
+  EXPECT_EQ(store.getCount(), 0u);
 }
 
 TEST(OpdsDownloadFolderTest, NormalizesPathsAndRejectsUnsafeOrOverlongValues) {

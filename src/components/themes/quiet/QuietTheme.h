@@ -25,6 +25,11 @@ class QuietTheme : public LyraTheme {
  public:
   // The faded background: the whole screen, or the clear area inside a frame.
   static Rect getHomeCoverRect(const GfxRenderer& renderer);
+  // The lock-screen page for one book. Home shows the clock; the sleep screen leaves it
+  // out (it would stop at the time the reader went to sleep) and has no button hints.
+  static void drawLockScreen(const GfxRenderer& renderer, const RecentBook& book, const BookReadingStats* stats,
+                             const GlobalReadingStats* globalStats, float progressPercent, bool showClock,
+                             bool withHints);
 
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,

@@ -6,6 +6,7 @@
 
 #include <cstdio>
 
+#include "InkyDinky.h"
 #include "MappedInputManager.h"
 #include "SupportInfoExport.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -231,7 +232,8 @@ void AboutActivity::provideRow(void* user, uint16_t index, fui::ListItem& item) 
       break;
 #endif
     case Firmware:
-      item.subtitle = AppVersion::version();
+      snprintf(buf, size, tr(STR_INKYDINKY_VERSION_FORMAT), InkyDinky::VERSION, AppVersion::version());
+      item.subtitle = buf;
       break;
     case Build:
       snprintf(buf, size, "%s / %s / %s", CROSSINK_FIRMWARE_DEVICE_TYPE, AppVersion::gitSha(),

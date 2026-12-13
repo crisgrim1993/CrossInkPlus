@@ -34,6 +34,7 @@
 #include "UpstreamFeatureSmokeTest.h"
 #include "activities/home/ShortsActivity.h"
 #include "activities/home/ThemePickerActivity.h"
+#include "components/themes/quiet/QuietTheme.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "activities/settings/SortBooksActivity.h"
 #include "util/DictionaryRegistry.h"
@@ -11578,6 +11579,18 @@ class SimulatorSmokeTest {
           captureStatusBarScreen(shots[stage]);
         }
         if (++stage >= 5) {
+          // The Quiet sleep screen's page: no clock, no button hints, inside the frame.
+          {
+            RenderLock lock;
+            const auto& books = RECENT_BOOKS.getBooks();
+            if (!books.empty()) {
+              const HomeFrame::InsetScope frameInsets(renderer);
+              renderer.clearScreen();
+              QuietTheme::drawLockScreen(renderer, books.front(), nullptr, nullptr, 42.0f, false, false);
+              HomeFrame::draw(renderer);
+              captureStatusBarScreen("sleep-quiet");
+            }
+          }
           LOG_INF("SMOKE", "Simulator smoke test passed: Home gallery captured");
           std::_Exit(0);
         }

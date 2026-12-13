@@ -1,0 +1,10 @@
+# Manifest for src/components/icons/quietIcons.h — regenerate with:
+#   python3 scripts/generate_icons.py --library lucide \
+#     --manifest src/components/icons/quietIcons.manifest \
+#     --sizes 48 --stroke-width 2.5 --out src/components/icons/quietIcons.h
+# then clang-format -i the output. Large icons for the Quiet theme's widgets.
+quiet-progress = book-open
+quiet-left = hourglass
+quiet-read = clock
+quiet-streak = flame
+quiet-finish = calendar-check

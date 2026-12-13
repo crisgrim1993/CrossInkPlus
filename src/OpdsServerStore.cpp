@@ -132,7 +132,14 @@ bool OpdsServerStore::loadFromFile() {
     return true;
   }
 
-  return false;
+  // First use: start with a free public-domain catalog, so the OPDS Browser works
+  // without typing an address. Removing it is remembered (the file then exists).
+  OpdsServer gutenberg;
+  gutenberg.name = "Project Gutenberg";
+  gutenberg.url = "https://www.gutenberg.org/ebooks.opds/";
+  servers.push_back(std::move(gutenberg));
+  if (!saveToFile()) LOG_ERR("OPS", "Could not save the starter catalog");
+  return true;
 }
 
 void OpdsServerStore::ensureLoaded() const {
