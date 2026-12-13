@@ -63,8 +63,8 @@ constexpr unsigned long HOME_THEME_LONG_PRESS_MS = 1000;
 // Set when a held Select switches theme. The rebuilt Home still sees Select held (with its
 // full held time), so it must wait for the release before another hold can switch again.
 bool gThemeHoldLatched = false;
-// The time Quiet's clock last showed, so Home redraws once a minute and no more.
-char quietClockShown[16] = "";
+// How long the buttons must be still before a 4-tone frame's grey pass runs.
+constexpr unsigned long GREY_PASS_DELAY_MS = 1200;
 
 // Live theme picker: Home shows each theme (then each frame) for real, with your book,
 // and a banner says which one it is. Nothing is saved until Done; Back undoes it.
@@ -1500,14 +1500,11 @@ void HomeActivity::preRenderCarouselFrames() {
 void HomeActivity::loop() {
   if (handleLivePicker()) return;
   if (gThemeHoldLatched && !mappedInput.isPressed(MappedInputManager::Button::Confirm)) gThemeHoldLatched = false;
-  if (isQuietTheme() && !minimalMenuOpen && halClock.isAvailable()) {
-    // Quiet shows a clock: redraw when the minute changes (cheap: the page is not cached).
-    char now[16];
-    if (halClock.formatTime(now, sizeof(now), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1) &&
-        std::strcmp(now, quietClockShown) != 0) {
-      if (quietClockShown[0] != '\0') requestUpdate();
-      std::snprintf(quietClockShown, sizeof(quietClockShown), "%s", now);
-    }
+  if (greyPassPending && millis() >= greyPassDueMs && !isAnyFrontButtonPressed(mappedInput)) {
+    // Buttons still for a moment: now paint the frame's greys.
+    greyPassPending = false;
+    greyPassOnly = true;
+    requestUpdate();
   }
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
@@ -2232,6 +2229,21 @@ void HomeActivity::render(RenderLock&&) {
     return;
   }
 
+  if (greyPassOnly) {
+    // Only the frame's greys, over the page already on screen (still in the frame buffer).
+    greyPassOnly = false;
+    ReaderUtils::renderAntiAliased(renderer, [this] {
+      HomeFrame::draw(renderer);
+      // Hint boxes over a thick frame stay clear of its greys.
+      if (!lastHintLabels[0].empty() || !lastHintLabels[1].empty() || !lastHintLabels[2].empty() ||
+          !lastHintLabels[3].empty()) {
+        GUI.drawButtonHints(renderer, lastHintLabels[0].c_str(), lastHintLabels[1].c_str(), lastHintLabels[2].c_str(),
+                            lastHintLabels[3].c_str());
+      }
+    });
+    return;
+  }
+
   invalidatePolarityMismatchedCaches();
 
   // A chosen frame reserves its edge like screen calibration, so every
@@ -2272,16 +2284,13 @@ void HomeActivity::render(RenderLock&&) {
     }
     renderer.displayBuffer(initialRefreshMode);
     initialRefreshMode = HalDisplay::FAST_REFRESH;
-    if (HomeFrame::hasGreys(renderer)) {
-      // A 4-tone frame: the refresh above showed its greys as black; a second pass
-      // paints them as true greys, the way the reader anti-aliases text and images.
-      ReaderUtils::renderAntiAliased(renderer, [this, &hintLabels, &hintsDrawn] {
-        HomeFrame::draw(renderer);
-        // Hint boxes over a thick frame stay clear of its greys.
-        if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
-          GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
-        }
-      });
+    // A 4-tone frame: the refresh above showed its greys as black. A second pass paints them as
+    // true greys (as the reader anti-aliases text and images), but only once the buttons have
+    // been still for a moment, so moving around Home is not slowed by it.
+    greyPassPending = HomeFrame::hasGreys(renderer);
+    greyPassDueMs = millis() + GREY_PASS_DELAY_MS;
+    for (int i = 0; i < 4; ++i) {
+      lastHintLabels[i] = (hintsDrawn && HomeFrame::hintsIgnoreFrame() && hintLabels[i]) ? hintLabels[i] : "";
     }
   };
 
@@ -2330,10 +2339,19 @@ void HomeActivity::render(RenderLock&&) {
     // Quiet's lock screen draws its own clock and status over the whole page.
     if (!isQuietTheme()) GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
-    coverRectX = safe.x;
-    coverRectY = homeTop;
-    coverRectW = safe.width;
-    coverRectH = metrics.homeCoverTileHeight;
+    if (isQuietTheme()) {
+      // Quiet caches its faded full-page cover; widgets and text are drawn live on top.
+      const Rect area = QuietTheme::getHomeCoverRect(renderer);
+      coverRectX = area.x;
+      coverRectY = area.y;
+      coverRectW = area.width;
+      coverRectH = area.height;
+    } else {
+      coverRectX = safe.x;
+      coverRectY = homeTop;
+      coverRectW = safe.width;
+      coverRectH = metrics.homeCoverTileHeight;
+    }
 
     GUI.drawRecentBookCover(renderer, Rect{safe.x, homeTop, safe.width, metrics.homeCoverTileHeight}, recentBooks,
                             selectorIndex, coverRendered, coverBufferStored, bufferRestored,

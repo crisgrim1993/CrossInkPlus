@@ -136,30 +136,35 @@ Rect QuietTheme::getHomeCoverRect(const GfxRenderer& renderer) {
 
 void QuietTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const std::vector<RecentBook>& recentBooks,
                                      int selectorIndex, bool& coverRendered, bool& coverBufferStored,
-                                     bool& /*bufferRestored*/, const std::function<bool()>& /*storeCoverBuffer*/,
+                                     bool& bufferRestored, const std::function<bool()>& storeCoverBuffer,
                                      const BookReadingStats* stats, float progressPercent,
                                      const GlobalReadingStats* globalStats, const char* /*currentChapterTitle*/) const {
-  // Drawn whole every time (the clock changes each minute), so nothing is cached.
-  coverRendered = false;
-  coverBufferStored = false;
   if (recentBooks.empty()) {
     static const RecentBook none{};
-    drawLockScreen(renderer, none, nullptr, nullptr, -1.0f, true, true);
+    drawLockScreen(renderer, none, nullptr, nullptr, -1.0f, true, true, false);
     return;
   }
   const RecentBook& book = recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)];
-  drawLockScreen(renderer, book, stats, globalStats, progressPercent, true, true);
+  // The faded cover is the slow part (a full-page image read and thinned pixel by pixel): draw it
+  // once and keep it; Home restores it for later redraws until the book changes.
+  if (!bufferRestored) {
+    const Rect area = getHomeCoverRect(renderer);
+    if (area.width > 0 && area.height > 0) drawFadedCover(renderer, book, area);
+    coverBufferStored = storeCoverBuffer();
+    coverRendered = coverBufferStored;
+  }
+  drawLockScreen(renderer, book, stats, globalStats, progressPercent, true, true, false);
 }
 
 void QuietTheme::drawLockScreen(const GfxRenderer& renderer, const RecentBook& bookRef, const BookReadingStats* stats,
                                 const GlobalReadingStats* globalStats, const float progressPercent,
-                                const bool showClock, const bool withHints) {
+                                const bool showClock, const bool withHints, const bool drawBackground) {
   const Rect area = getHomeCoverRect(renderer);
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, withHints, false);
   const int left = safe.x + kSidePad;
   const int width = std::max(0, safe.width - 2 * kSidePad);
   const RecentBook* book = bookRef.path.empty() ? nullptr : &bookRef;
-  if (book != nullptr && area.width > 0 && area.height > 0) drawFadedCover(renderer, *book, area);
+  if (drawBackground && book != nullptr && area.width > 0 && area.height > 0) drawFadedCover(renderer, *book, area);
 
   // Top bar: the time on the left (Home only: asleep it would stop), the battery on the right.
   const int statusY = UITheme::getTopStatusBarY(renderer);

@@ -35,6 +35,7 @@
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.
 
 ### Changed
+- Home is quicker to move around: with a 4-tone frame the grey pass waits until you stop pressing buttons, Quiet draws its faded cover once and reuses it, and Quiet no longer redraws itself every minute (the time updates when you press a button).
 - Frames can use four shades of grey. Save a 528×792 frame as a 2-bit BMP and Home shows its true greys a moment after the page appears; the theme picker previews it the same way. Black-and-white frames work as before.
 - Home > Theme previews each theme for real: Home redraws in it with your own book while Left and Right look through the themes (Quiet and Lyra Carousel first), then Select moves on to the frames, shown around that theme. Done keeps both; Back steps back, or cancels without changing anything. Touch devices keep the two-step picker with preview pictures from `/themes/previews/`.
 - Home works the same on every theme. Back reads the book on screen, Select opens, Left and Right move, holding Select switches theme and holding Back moves to the next book, including on the Lyra Carousel, Lyra Extended and Quiet. Minimal and Dashboard now use these buttons too, with Library, Browse Files and Settings in their menu.
@@ -43,7 +44,6 @@
 
 - The dictionary's `+ My Words` hint is now `+ Words` so it fits its button.
 - My Words has its own icon in the Home menu.
-- SD card plugins are on by default, so Plugins and the Plugin Hub appear on Home right after flashing. Turn them off under `Settings > System > Plugins`; a saved choice is kept.
 
 ### Security
 

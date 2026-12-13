@@ -123,8 +123,8 @@ The Home screen is the main menu. It shows the book you are reading and these en
 
 **Themes and frames:** choose **Theme** in the Home menu. Home itself becomes the preview: press **Left**/**Right** to see each UI theme with your own book (Quiet and Lyra Carousel come first), then **Select** to choose a **Frame** the same way, and **Select** (Done) to keep both. **Back** steps back, or leaves without changing anything. (Touch devices show a two-step picker with preview pictures from `/themes/previews/`.) Hold **Select** on Home to jump to the next theme; hold **Back** to show your next recent book. Frames are 528×792 BMP files in `/frames/` on the SD card, in black and white or in four shades of grey (2-bit); with greys, Home shows the frame in black and white first and its greys a moment later. White pixels are see-through. Home measures how far the artwork reaches in from each edge (at least 30 pixels are always kept clear) and fits every theme inside the empty space, so thick frames work too. With a thick frame the button hints are drawn on top of it. The **Quiet** theme is a plain white page made for such frames. A number at the start of the name sets the order and is hidden, so `03 Ovals.bmp` appears as **Ovals**. To start reading, see **[Reading Mode](#4-reading-mode)**.
 
-To add extra services, open **Home > Plugins**. Plugins are on by default;
-turn them off under **Settings > System > Plugins**. See [Plugins](./sd-plugins.md) for Plugin Hub, manual
+To add extra services, enable **Settings > System > Plugins**, then open
+**Home > Plugins**. See [Plugins](./sd-plugins.md) for Plugin Hub, manual
 installation, sign-in, updates, and removal.
 
 ### 3.2 Reading Mode

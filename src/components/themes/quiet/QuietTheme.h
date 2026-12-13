@@ -29,7 +29,7 @@ class QuietTheme : public LyraTheme {
   // out (it would stop at the time the reader went to sleep) and has no button hints.
   static void drawLockScreen(const GfxRenderer& renderer, const RecentBook& book, const BookReadingStats* stats,
                              const GlobalReadingStats* globalStats, float progressPercent, bool showClock,
-                             bool withHints);
+                             bool withHints, bool drawBackground = true);
 
   void drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std::vector<RecentBook>& recentBooks,
                            int selectorIndex, bool& coverRendered, bool& coverBufferStored, bool& bufferRestored,

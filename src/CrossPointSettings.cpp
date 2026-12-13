@@ -25,6 +25,7 @@
 #include "SettingsList.h"
 #include "fontIds.h"
 #include "util/FrontlightSchedule.h"
+#include "util/PluginLocations.h"
 #include "util/ReaderStatusBarJson.h"
 #include "util/TwoFingerSwipe.h"
 
@@ -1046,9 +1047,8 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
   clockDateHasBeenSynced = clamp(doc["clockDateHasBeenSynced"] | static_cast<uint8_t>(0), 2, 0);
 
   if (doc["pluginsEnabled"].isNull()) {
-    // CrossInkPlus: plugins are on unless the reader explicitly turned them
-    // off, including when upgrading from settings saved before this key.
-    pluginsEnabled = 1;
+    // Off unless a plugin is already on the card: plugin checks cost time when opening books.
+    pluginsEnabled = PluginLocations::anyPluginInstalledOnDisk() ? 1 : 0;
     needsResave = true;
   } else {
     pluginsEnabled = clamp(doc["pluginsEnabled"] | uint8_t{0}, 2, 0);

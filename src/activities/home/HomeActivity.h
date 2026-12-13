@@ -55,6 +55,12 @@ class HomeActivity final : public Activity {
   bool hasClippings = false;
   bool hasPlugins = false;
   bool minimalMenuOpen = false;
+  // 4-tone frames: the grey pass waits until the buttons have been still for a moment, so
+  // moving around Home costs one refresh per step instead of two.
+  bool greyPassPending = false;
+  bool greyPassOnly = false;  // the next render is just the grey pass over the current page
+  unsigned long greyPassDueMs = 0;
+  std::array<std::string, 4> lastHintLabels;  // redrawn over a thick frame's greys
   bool minimalSuppressInitialFrontRelease = false;
   bool homeBookSwapLongPressHandled = false;
   bool quickActionsLongPowerHandled = false;
