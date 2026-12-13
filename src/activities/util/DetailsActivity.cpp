@@ -139,7 +139,8 @@ void DetailsActivity::render(RenderLock&&) {
   const char* labels[] = {spec.actionLabel.c_str()};
   TouchActionButtons::draw(renderer, actions, labels, 0, -1, UI_10_FONT_ID);
   const auto hints =
-      mappedInput.mapLabels(tr(STR_BACK), spec.actionLabel.c_str(), tr(STR_PREV_PAGE), tr(STR_NEXT_PAGE));
+      // Short labels: "Previous Page" / "Next Page" do not fit the hint buttons on small screens.
+      mappedInput.mapLabels(tr(STR_BACK), spec.actionLabel.c_str(), tr(STR_PREV_SHORT), tr(STR_NEXT_STEP));
   GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
   renderer.displayBuffer();
 }

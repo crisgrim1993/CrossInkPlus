@@ -1564,7 +1564,6 @@ void HomeActivity::loop() {
   }
 
   if (usesMinimalHomeInteraction()) {
-    const int pressedFrontButton = mappedInput.getPressedFrontButton();
     const int releasedFrontButton = mappedInput.getReleasedFrontButton();
 
     if (minimalSuppressInitialFrontRelease) {
@@ -1579,9 +1578,7 @@ void HomeActivity::loop() {
     }
 
     if (homeBookSwapLongPressHandled) {
-      if (releasedFrontButton == HalGPIO::BTN_BACK || !mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK)) {
-        homeBookSwapLongPressHandled = false;
-      }
+      if (!mappedInput.isPressed(MappedInputManager::Button::Back)) homeBookSwapLongPressHandled = false;
       return;
     }
 
@@ -1708,14 +1705,16 @@ void HomeActivity::loop() {
         break;
     }
 
-    // Hold the Select/Menu button: next theme. The new Home ignores the
+    // Hold Select: next theme. Hold Back: next book. Logical buttons, as on every other theme,
+    // so a remapped layout uses the same physical buttons everywhere. The new Home ignores the
     // still-held button's release (minimalSuppressInitialFrontRelease).
-    if (themeHoldFired(mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM), mappedInput.getHeldTime())) {
+    if (themeHoldFired(mappedInput.isPressed(MappedInputManager::Button::Confirm), mappedInput.getHeldTime())) {
+      mappedInput.suppressNextConfirmRelease();
       switchToNextTheme();
       return;
     }
 
-    if (canStepHomeBook() && mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK) &&
+    if (canStepHomeBook() && mappedInput.isPressed(MappedInputManager::Button::Back) &&
         mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
       homeBookSwapLongPressHandled = true;
       stepHomeBook(+1);
@@ -1793,32 +1792,28 @@ void HomeActivity::loop() {
 
     // The same front buttons as every other theme: Back reads, Select opens the
     // menu (Library, Browse Files, Settings and the rest), Left/Right change book.
-    if (releasedFrontButton == HalGPIO::BTN_BACK) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
       if (!recentBooks.empty()) {
         minimalHomeNavIndex = 0;
         onContinueReading();
       }
       return;
     }
-    if (releasedFrontButton == HalGPIO::BTN_CONFIRM) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       minimalHomeNavIndex = 1;
       minimalMenuOpen = true;
       minimalMenuIndex = 0;
       requestUpdate();
       return;
     }
-    if (releasedFrontButton == HalGPIO::BTN_LEFT) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
       minimalHomeNavIndex = 2;
       stepHomeBook(-1);
       return;
     }
-    if (releasedFrontButton == HalGPIO::BTN_RIGHT) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
       minimalHomeNavIndex = 3;
       stepHomeBook(+1);
-      return;
-    }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      onContinueReading();
       return;
     }
     return;
@@ -2261,10 +2256,14 @@ void HomeActivity::render(RenderLock&&) {
     HomeFrame::draw(renderer);
     if (gPicker.active) {
       // The picker's own buttons replace the page's.
-      hintLabels[0] = gPicker.frameStep ? tr(STR_BACK) : tr(STR_CANCEL);
-      hintLabels[1] = gPicker.frameStep ? tr(STR_DONE) : tr(STR_NEXT_STEP);
-      hintLabels[2] = tr(STR_DIR_LEFT);
-      hintLabels[3] = tr(STR_DIR_RIGHT);
+      // In the reader's own button layout: the picker listens to Back, Select, Left and Right.
+      const auto mapped = mappedInput.mapLabels(gPicker.frameStep ? tr(STR_BACK) : tr(STR_CANCEL),
+                                                gPicker.frameStep ? tr(STR_DONE) : tr(STR_NEXT_STEP), tr(STR_DIR_LEFT),
+                                                tr(STR_DIR_RIGHT));
+      hintLabels[0] = mapped.btn1;
+      hintLabels[1] = mapped.btn2;
+      hintLabels[2] = mapped.btn3;
+      hintLabels[3] = mapped.btn4;
       hintsDrawn = true;
       GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
       drawLivePickerBanner();
@@ -2349,8 +2348,10 @@ void HomeActivity::render(RenderLock&&) {
     if (showMinimalHomeButtonHints(mappedInput)) {
       MinimalTheme::setHomeButtonHintSelection(minimalHomeNavIndex);
       const bool books = canStepHomeBook();
-      drawHints(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_MENU), books ? tr(STR_DIR_LEFT) : "",
-                books ? tr(STR_DIR_RIGHT) : "");
+      // In the reader's own button layout, matching the buttons the loop listens to.
+      const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_MENU),
+                                                books ? tr(STR_DIR_LEFT) : "", books ? tr(STR_DIR_RIGHT) : "");
+      drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     }
 
     displayHomeBuffer();

@@ -577,11 +577,21 @@ void drawFooterStats(const GfxRenderer& renderer, const Rect& footer, const Glob
   formatStreakStat(globalStats, streakBuf, sizeof(streakBuf));
 
   const int leftTextW = halfW - pairGap - kFooterIconSize - kFooterIconTextGap;
+  if (renderer.getTextWidth(UI_10_FONT_ID, streakBuf) > leftTextW) {
+    // Narrow (inside a frame): "11 days" instead of a cut-short "11 day ...".
+    ReadingStatsDateTime today;
+    const uint16_t streak = (globalStats != nullptr && getCurrentLocalReadingStatsDateTime(today))
+                                ? globalStats->currentReadingStreak(&today.date)
+                                : 0;
+    snprintf(streakBuf, sizeof(streakBuf), tr(STR_STATS_DAYS_SHORT_FORMAT), static_cast<unsigned>(streak));
+  }
   drawIconLabel(renderer, StreakIcon, footer.x, centerY, streakBuf, leftTextW, inverted);
 
   const char* readerLabel = readerTypeLabel(globalStats);
   const int rightX = footer.x + footer.width;
   const int maxReaderTextW = std::max(1, halfW - pairGap - kFooterIconSize - kFooterIconTextGap);
+  // Narrow: the icon alone says it (moon, sun...) rather than a cut-short name.
+  if (renderer.getTextWidth(UI_10_FONT_ID, readerLabel) > maxReaderTextW) readerLabel = "";
   drawRightAlignedIconLabel(renderer, readerTypeIcon(globalStats), rightX, centerY, readerLabel, maxReaderTextW,
                             inverted);
 }

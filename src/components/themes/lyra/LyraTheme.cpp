@@ -572,11 +572,34 @@ void LyraTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
                                hPaddingInSelection, cornerRadius, false, false, true, true, Color::LightGray);
     }
 
-    auto titleLines = renderer.wrappedText(renderer.filenameFontId(UI_12_FONT_ID), book.title.c_str(), textWidth, 3,
-                                           EpdFontFamily::BOLD);
+    // Inside a frame the text column can be narrow: a title word that would be cut short
+    // steps the title down a size (twice if needed), so words stay whole.
+    const auto widestWord = [&renderer](const int fontId, const std::string& text, const EpdFontFamily::Style style) {
+      int widest = 0;
+      size_t start = 0;
+      while (start < text.size()) {
+        size_t end = text.find(' ', start);
+        if (end == std::string::npos) end = text.size();
+        if (end > start) {
+          widest = std::max(widest, renderer.getTextWidth(fontId, text.substr(start, end - start).c_str(), style));
+        }
+        start = end + 1;
+      }
+      return widest;
+    };
+    int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
+    for (const int candidate : {UI_10_FONT_ID, SMALL_FONT_ID}) {
+      if (widestWord(titleFont, book.title, EpdFontFamily::BOLD) <= textWidth) break;
+      titleFont = renderer.filenameFontId(candidate);
+    }
+    auto titleLines = renderer.wrappedText(titleFont, book.title.c_str(), textWidth, 3, EpdFontFamily::BOLD);
 
-    auto author = renderer.truncatedText(renderer.filenameFontId(UI_10_FONT_ID), book.author.c_str(), textWidth);
-    const int titleLineHeight = renderer.getLineHeight(renderer.filenameFontId(UI_12_FONT_ID));
+    const int authorFont =
+        renderer.getTextWidth(renderer.filenameFontId(UI_10_FONT_ID), book.author.c_str()) <= textWidth
+            ? renderer.filenameFontId(UI_10_FONT_ID)
+            : renderer.filenameFontId(SMALL_FONT_ID);
+    auto author = renderer.truncatedText(authorFont, book.author.c_str(), textWidth);
+    const int titleLineHeight = renderer.getLineHeight(titleFont);
     const int statsLineHeight = renderer.getLineHeight(renderer.filenameFontId(SMALL_FONT_ID));
     const int progressLineHeight = renderer.getLineHeight(renderer.filenameFontId(UI_10_FONT_ID));
     const int titleBlockHeight = titleLineHeight * static_cast<int>(titleLines.size());
@@ -590,12 +613,12 @@ void LyraTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
     int titleY = tileY + tileHeight / 2 - totalBlockHeight / 2;
     const int textX = tileX + hPaddingInSelection + coverWidth + LyraMetrics::values.verticalSpacing;
     for (const auto& line : titleLines) {
-      renderer.drawText(renderer.filenameFontId(UI_12_FONT_ID), textX, titleY, line.c_str(), true, EpdFontFamily::BOLD);
+      renderer.drawText(titleFont, textX, titleY, line.c_str(), true, EpdFontFamily::BOLD);
       titleY += titleLineHeight;
     }
     if (!book.author.empty()) {
       titleY += renderer.getLineHeight(UI_10_FONT_ID) / 2;
-      renderer.drawText(renderer.filenameFontId(UI_10_FONT_ID), textX, titleY, author.c_str(), true);
+      renderer.drawText(authorFont, textX, titleY, author.c_str(), true);
       titleY += renderer.getLineHeight(UI_10_FONT_ID);
     }
     if (hasStats) {
@@ -604,12 +627,17 @@ void LyraTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const std:
       char statLine[64];
       BookReadingStats::formatDuration(stats->totalReadingSeconds, buf, sizeof(buf));
       snprintf(statLine, sizeof(statLine), "%s%s", tr(STR_STATS_TOTAL_TIME), buf);
-      renderer.drawText(SMALL_FONT_ID, textX, titleY, statLine, true);
+      // Narrow (inside a frame): the time alone, and no session average, rather than cut-short lines.
+      const bool narrow = renderer.getTextWidth(SMALL_FONT_ID, statLine) > textWidth;
+      renderer.drawText(SMALL_FONT_ID, textX, titleY, narrow ? buf : statLine, true);
       titleY += statsLineHeight;
-      BookReadingStats::formatDuration(stats->totalReadingSeconds / stats->sessionCount, buf, sizeof(buf));
-      snprintf(statLine, sizeof(statLine), "%s: %s", tr(STR_STATS_AVG_SESSION_LBL), buf);
-      renderer.drawText(SMALL_FONT_ID, textX, titleY, statLine, true);
-      titleY += statsLineHeight;
+      if (!narrow) {
+        BookReadingStats::formatDuration(stats->totalReadingSeconds / stats->sessionCount, buf, sizeof(buf));
+        snprintf(statLine, sizeof(statLine), "%s: %s", tr(STR_STATS_AVG_SESSION_LBL), buf);
+        renderer.drawText(SMALL_FONT_ID, textX, titleY,
+                          renderer.truncatedText(SMALL_FONT_ID, statLine, textWidth).c_str(), true);
+        titleY += statsLineHeight;
+      }
     }
     if (hasProgress) {
       titleY += 8;
@@ -713,6 +741,13 @@ void LyraTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCount
       }
     }
 
-    renderer.drawText(UI_12_FONT_ID, textX, textY, label, true);
+    // Inside a frame the menu can be narrow: keep the name within its tile.
+    const int textMaxW = std::max(0, tileRect.x + tileRect.width - 8 - textX);
+    if (renderer.getTextWidth(UI_12_FONT_ID, label) > textMaxW) {
+      const auto fitted = renderer.truncatedText(UI_12_FONT_ID, label, textMaxW);
+      renderer.drawText(UI_12_FONT_ID, textX, textY, fitted.c_str(), true);
+    } else {
+      renderer.drawText(UI_12_FONT_ID, textX, textY, label, true);
+    }
   }
 }

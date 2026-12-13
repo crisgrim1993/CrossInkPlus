@@ -21,6 +21,7 @@
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/GlobalReadingStats.h"
 #include "activities/reader/ReadingStatsUtils.h"
+#include "components/HeaderDate.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "components/icons/quietIcons.h"
@@ -165,10 +166,10 @@ void QuietTheme::drawLockScreen(const GfxRenderer& renderer, const RecentBook& b
   const int statusLine = renderer.getLineHeight(SMALL_FONT_ID);
   if (showClock) {
     GUI.drawDisplayStatusBar(renderer, UITheme::getHeaderRect(renderer, 0).y);
-    char time[16];
-    if (halClock.isAvailable() &&
-        halClock.formatTime(time, sizeof(time), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1)) {
-      haloText(renderer, UI_10_FONT_ID, left, statusY, time, EpdFontFamily::BOLD);
+    // The status bar shows the time; the date goes on the left.
+    char date[48];
+    if (formatHeaderDateText(date, sizeof(date))) {
+      haloText(renderer, UI_10_FONT_ID, left, statusY, date, EpdFontFamily::BOLD);
     }
   }
   if (book == nullptr) return;

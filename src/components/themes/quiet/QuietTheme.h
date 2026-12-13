@@ -12,7 +12,7 @@ class GfxRenderer;
 namespace QuietMetrics {
 constexpr ThemeMetrics values = [] {
   ThemeMetrics v = LyraMetrics::values;
-  v.homeTopPadding = 0;
+  v.homeTopPadding = 50;  // the menu (Select) starts below the status bar, as on Minimal
   v.homeCoverHeight = 600;
   v.homeCoverTileHeight = 792;
   v.homeRecentBooksCount = 1;  // one book on the page; Left/Right bring the next one in
