@@ -417,7 +417,7 @@ Which entries you see depends on your device. Button devices show **Front Button
 
 #### 3.6.5 OPDS Servers (Multiple Libraries)
 
-InkyDinky starts with **Project Gutenberg** (`https://www.gutenberg.org/ebooks.opds/`) as a ready-made server for free public-domain books. You can remove it, and it will not be added again.
+InkyDinky comes with four free catalogs ready to use: **Project Gutenberg**, **Project Gutenberg (Italiano)**, **Unglue.it** (books under open licences) and the **Internet Archive** (some of its books are loans that need an Internet Archive account). You can remove any of them, and it will not be added again.
 
 CrossInk supports saving multiple OPDS servers and switching between them when browsing catalogs.
 

@@ -4,7 +4,7 @@
 
 - This firmware is now **InkyDinky** 1.0, built on CrossInk and CrossPoint Reader. The boot and sleep screens, the About page (`InkyDinky 1.0, based on CrossInk …`), the File Transfer web pages and the File Transfer hotspot (now `InkyDinky`) carry the new name.
 - New `Quiet` sleep screen: the Quiet page (faded cover, title, author and reading widgets) inside your Home frame, without the time. Choose it under `Settings > Display > Sleep Screen`.
-- The OPDS Browser starts with Project Gutenberg's free catalog, so you can browse and download public-domain books without typing an address. Remove it like any other server; it does not come back.
+- The OPDS Browser comes with free catalogs ready to browse and download from, without typing an address: Project Gutenberg, Project Gutenberg's Italian books, Unglue.it (books under open licences) and the Internet Archive. Readers who already had the Gutenberg entry get the other three once. Remove any of them like any other server; it does not come back.
 
 - Books you send from your phone are filed into `/Books/<Author>/` automatically, reusing the right author folder whatever spelling a book uses and creating folders for new authors. Sending a book that is already filed does not make a second copy, and translators or editors are not treated as authors. The reader then offers to open the book. Turn filing off under `Settings > System > Files & Cache > Sort Uploads by Author`.
 - Tidy an existing card once with `Settings > System > Files & Cache > Sort My Books`. Finished books in `/Read` are left alone. Reading progress, bookmarks, and favourites follow each book, including when a book is renamed or moved from the web page.

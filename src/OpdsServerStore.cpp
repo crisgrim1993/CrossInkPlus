@@ -56,6 +56,7 @@ bool applyOpdsDownloadFolder(JsonVariantConst object, std::string& folder) {
 }
 
 void OpdsServerStore::toJson(JsonDocument& doc) const {
+  doc["starters"] = starterSet;
   JsonArray arr = doc["servers"].to<JsonArray>();
   for (const auto& server : servers) {
     JsonObject obj = arr.add<JsonObject>();
@@ -73,6 +74,7 @@ bool OpdsServerStore::fromJson(JsonVariantConst doc) {
   // Tolerate a missing/invalid 'servers' key (a null array iterates zero
   // times). Reject invalid folder overrides rather than silently rerouting.
   servers.clear();
+  starterSet = doc["starters"] | static_cast<uint8_t>(1);  // files from before this key had the first round
   JsonArrayConst arr = doc["servers"].as<JsonArrayConst>();
   servers.reserve(std::min(arr.size(), MAX_SERVERS));
   bool needsResave = false;
@@ -117,10 +119,57 @@ bool OpdsServerStore::fromJson(JsonVariantConst doc) {
   return true;
 }
 
+namespace {
+// Free catalogs offered ready-made. `round` 1 came with the first InkyDinky build; later rounds
+// are added once to stores that already have the round-1 starter, so a removed one stays removed.
+struct StarterCatalog {
+  uint8_t round;
+  const char* name;
+  const char* url;
+};
+constexpr StarterCatalog STARTER_CATALOGS[] = {
+    {1, "Project Gutenberg", "https://www.gutenberg.org/ebooks.opds/"},
+    {2, "Project Gutenberg (Italiano)", "https://www.gutenberg.org/ebooks/search.opds/?query=l.it"},
+    {2, "Unglue.it (free, open licence)", "https://unglue.it/api/opds/"},
+    {2, "Internet Archive", "https://archive.org/services/opds/"},
+};
+constexpr uint8_t LATEST_STARTER_ROUND = 2;
+}  // namespace
+
+// Adds the starter catalogs from rounds this store has not been offered yet. On first use that is
+// all of them; afterwards only readers who kept the round-1 Gutenberg entry get the new ones.
+bool OpdsServerStore::addStarterCatalogs() {
+  if (starterSet >= LATEST_STARTER_ROUND) return false;
+  const bool firstUse = starterSet == 0;
+  bool hasRoundOne = false;
+  for (const auto& server : servers) hasRoundOne |= server.url == STARTER_CATALOGS[0].url;
+  bool added = false;
+  if (firstUse || hasRoundOne) {
+    for (const auto& starter : STARTER_CATALOGS) {
+      if (starter.round <= starterSet || servers.size() >= MAX_SERVERS) continue;
+      bool present = false;
+      for (const auto& server : servers) present |= server.url == starter.url;
+      if (present) continue;
+      OpdsServer server;
+      server.name = starter.name;
+      server.url = starter.url;
+      servers.push_back(std::move(server));
+      added = true;
+    }
+  }
+  starterSet = LATEST_STARTER_ROUND;
+  if (!saveToFile()) LOG_ERR("OPS", "Could not save the starter catalogs");
+  return added;
+}
+
 bool OpdsServerStore::loadFromFile() {
   servers.clear();
   loaded_ = true;
   if (PersistableStore<OpdsServerStore>::loadFromFile()) {
+    // Only readers who already have the first starter (Gutenberg) are offered the newer ones.
+    bool hasRoundOne = false;
+    for (const auto& server : servers) hasRoundOne |= server.url == STARTER_CATALOGS[0].url;
+    if (hasRoundOne) addStarterCatalogs();
     return true;
   }
   if (hasStoreFile(getFilePath())) {
@@ -132,13 +181,10 @@ bool OpdsServerStore::loadFromFile() {
     return true;
   }
 
-  // First use: start with a free public-domain catalog, so the OPDS Browser works
-  // without typing an address. Removing it is remembered (the file then exists).
-  OpdsServer gutenberg;
-  gutenberg.name = "Project Gutenberg";
-  gutenberg.url = "https://www.gutenberg.org/ebooks.opds/";
-  servers.push_back(std::move(gutenberg));
-  if (!saveToFile()) LOG_ERR("OPS", "Could not save the starter catalog");
+  // First use: start with free catalogs, so the OPDS Browser works without typing an address.
+  // Removing one is remembered (the file then exists).
+  starterSet = 0;
+  addStarterCatalogs();
   return true;
 }
 

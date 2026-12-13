@@ -40,9 +40,12 @@ class OpdsServerStore : public PersistableStore<OpdsServerStore> {
   bool loaded_ = false;
 
   static constexpr size_t MAX_SERVERS = 8;
+  // Which round of ready-made free catalogs this store has been offered (see addStarterCatalogs).
+  uint8_t starterSet = 0;
 
   OpdsServerStore() = default;
   bool migrateFromSettings();
+  bool addStarterCatalogs();
 
   friend class PersistableStore<OpdsServerStore>;
 

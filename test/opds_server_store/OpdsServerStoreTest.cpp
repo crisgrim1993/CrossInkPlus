@@ -165,18 +165,35 @@ TEST(OpdsServerStoreTest, InvalidFoldersAndFailedSavesLeaveServerUnchanged) {
   EXPECT_EQ(store.getCount(), 1u);
 }
 
-TEST(OpdsServerStoreTest, FirstUseStartsWithProjectGutenbergAndRemembersItsRemoval) {
+TEST(OpdsServerStoreTest, FirstUseStartsWithFreeCatalogsAndRemembersRemovals) {
   Storage.reset();
   auto& store = OPDS_STORE;
   store.release();
   ASSERT_TRUE(store.loadFromFile());
-  ASSERT_EQ(store.getCount(), 1u);
+  ASSERT_EQ(store.getCount(), 4u);
   EXPECT_EQ(store.getServer(0)->name, "Project Gutenberg");
   EXPECT_EQ(store.getServer(0)->url, "https://www.gutenberg.org/ebooks.opds/");
-  ASSERT_TRUE(store.removeServer(0));
+  EXPECT_EQ(store.getServer(2)->url, "https://unglue.it/api/opds/");
+  ASSERT_TRUE(store.removeServer(2));
   store.release();
   store.loadFromFile();
-  EXPECT_EQ(store.getCount(), 0u);
+  EXPECT_EQ(store.getCount(), 3u);  // the removed catalog does not come back
+}
+
+TEST(OpdsServerStoreTest, ReadersWithTheGutenbergStarterGetTheNewCatalogsOnce) {
+  Storage.reset();
+  auto& store = OPDS_STORE;
+  store.release();
+  // A store saved by the first InkyDinky build: Gutenberg only, no "starters" key.
+  ASSERT_TRUE(Storage.writeFile(
+      "/.crosspoint/opds.json",
+      R"({"servers":[{"name":"Project Gutenberg","url":"https://www.gutenberg.org/ebooks.opds/"}]})"));
+  ASSERT_TRUE(store.loadFromFile());
+  EXPECT_EQ(store.getCount(), 4u);
+  ASSERT_TRUE(store.removeServer(3));
+  store.release();
+  store.loadFromFile();
+  EXPECT_EQ(store.getCount(), 3u);
 }
 
 TEST(OpdsDownloadFolderTest, NormalizesPathsAndRejectsUnsafeOrOverlongValues) {
