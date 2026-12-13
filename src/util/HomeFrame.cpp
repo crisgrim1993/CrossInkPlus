@@ -81,6 +81,7 @@ bool set(const char* fileName) {
 
 void list(std::vector<std::string>& out) {
   out.clear();
+  out.reserve(MAX_FRAMES);  // bounded below, so one allocation covers the whole listing
   HalFile dir = Storage.open(DIR);
   if (!dir || !dir.isDirectory()) {
     if (dir) dir.close();
@@ -294,6 +295,19 @@ bool draw(GfxRenderer& renderer) {
   file.close();
   return drawn;
 }
+void preview(const char* fileName) {
+  load();
+  const size_t len = fileName ? std::strlen(fileName) : 0;
+  if (len == 0) {
+    chosen[0] = '\0';
+  } else if (isFrameFileName(fileName, len)) {
+    std::memcpy(chosen, fileName, len + 1);
+  } else {
+    return;
+  }
+  haveMeasured = false;
+}
+
 bool hasGreys(const GfxRenderer& renderer) {
   if (current()[0] == '\0') return false;
   (void)insets(renderer);  // measures (and notes greys) once per chosen frame

@@ -687,9 +687,13 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
       sort = static_cast<Sort>(method);
       if (!buttonOnly) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
     }
-    SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
-    SETTINGS.librarySortDescending = descending;
-    if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    // Home's Favourites view is not the reader's chosen Library sort: changes made while
+    // still in that view are not saved. Picking another sort from it is.
+    if (!(openFavourites && sort == Sort::Favourites)) {
+      SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
+      SETTINGS.librarySortDescending = descending;
+      if (!SETTINGS.saveToFile()) LOG_ERR("LIB", "Cannot save Library sort");
+    }
     refreshIndexIfNeeded(true);
     resetViewport();
     if (buttonOnly && selected == 0) openSortPicker(0);

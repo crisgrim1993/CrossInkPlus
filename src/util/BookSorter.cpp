@@ -4,6 +4,7 @@
 #include <FsHelpers.h>
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 
 #include <cstring>
 
@@ -38,14 +39,23 @@ bool sameBookFile(const std::string& a, const std::string& b) {
   }
   const size_t size = fa.fileSize();
   bool same = size > 0 && size == fb.fileSize();
-  // Static: main-loop only, and 2 x 512 bytes is over the stack guideline.
-  static uint8_t bufA[512];
-  static uint8_t bufB[512];
+  // Heap while comparing, not static (that would hold 1 KB of DRAM for good) and
+  // not stack (2 x 512 bytes is over the stack guideline).
+  constexpr size_t BUF_BYTES = 512;
+  auto buffer = makeUniqueNoThrow<uint8_t[]>(2 * BUF_BYTES);
+  if (!buffer) {
+    LOG_ERR("SORT", "OOM: compare buffer");
+    fa.close();
+    fb.close();
+    return false;
+  }
+  uint8_t* bufA = buffer.get();
+  uint8_t* bufB = buffer.get() + BUF_BYTES;
   constexpr size_t EDGE = 4096;
   const auto compareFrom = [&](const size_t start, size_t len) {
     if (!fa.seek(start) || !fb.seek(start)) return false;
     while (len > 0) {
-      const size_t n = len < sizeof(bufA) ? len : sizeof(bufA);
+      const size_t n = len < BUF_BYTES ? len : BUF_BYTES;
       if (fa.read(bufA, n) != static_cast<int>(n) || fb.read(bufB, n) != static_cast<int>(n)) return false;
       if (memcmp(bufA, bufB, n) != 0) return false;
       len -= n;

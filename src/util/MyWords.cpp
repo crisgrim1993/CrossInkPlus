@@ -2,6 +2,7 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <OwnedFileSwap.h>
 #include <TrustedTime.h>
 #include <common/FsApiConstants.h>
@@ -30,15 +31,22 @@ bool forEachLine(const char* path, LineFn fn, void* ctx, bool* hasPartialTail = 
   if (hasPartialTail) *hasPartialTail = false;
   HalFile file;
   if (!Storage.openFileForRead("WORDS", path, file)) return !Storage.exists(path);
-  // Static: 128 + 256 bytes would push past the ~256-byte stack guideline.
-  // Every caller holds wordsMutex, so the buffers are never shared.
-  static uint8_t chunk[128];
-  static char line[LINE_BUF_BYTES];
+  // Heap while reading, not static: a static buffer would hold DRAM for good, and
+  // TLS downloads (Plugin Hub) need every free byte. The stack is too small for it.
+  constexpr size_t CHUNK_BYTES = 128;
+  auto buffer = makeUniqueNoThrow<uint8_t[]>(CHUNK_BYTES + LINE_BUF_BYTES);
+  if (!buffer) {
+    LOG_ERR("WORDS", "OOM: read buffer");
+    file.close();
+    return false;
+  }
+  uint8_t* chunk = buffer.get();
+  char* line = reinterpret_cast<char*>(buffer.get() + CHUNK_BYTES);
   size_t lineLen = 0;
   bool keepGoing = true;
   bool ok = true;
   while (keepGoing) {
-    const int n = file.read(chunk, sizeof(chunk));
+    const int n = file.read(chunk, CHUNK_BYTES);
     if (n < 0) {
       ok = false;
       break;
@@ -50,7 +58,7 @@ bool forEachLine(const char* path, LineFn fn, void* ctx, bool* hasPartialTail = 
         if (lineLen > 0 && line[lineLen - 1] == '\r') --lineLen;
         keepGoing = fn(line, lineLen, ctx);
         lineLen = 0;
-      } else if (lineLen < sizeof(line)) {
+      } else if (lineLen < LINE_BUF_BYTES) {
         line[lineLen++] = c;
       }
     }
@@ -115,7 +123,10 @@ bool matchLine(const char* line, size_t len, void* p) {
 }
 
 bool containsLocked(const std::string& word) {
-  ContainsCtx ctx{&word, false};
+  // Saved words are stored cleaned up (trimmed, length-capped), so compare against the same form.
+  const std::string key = mywords::sanitizeField(word, mywords::MAX_WORD_BYTES);
+  if (key.empty()) return false;
+  ContainsCtx ctx{&key, false};
   forEachLine(MyWords::FILE_PATH, &matchLine, &ctx);
   return ctx.found;
 }
@@ -143,7 +154,7 @@ std::string todayIso() {
   const int64_t now = trustedtime::trustedNow();
   if (now <= 0) return {};
   const time_t t = static_cast<time_t>(now);
-  struct tm local {};
+  struct tm local{};
   if (localtime_r(&t, &local) == nullptr) return {};
   char buf[11];
   if (strftime(buf, sizeof(buf), "%Y-%m-%d", &local) == 0) return {};
@@ -180,8 +191,7 @@ bool MyWords::add(const std::string& word) {
   // Drop a partial last line from an interrupted earlier append, so the new
   // word starts on its own line instead of being glued onto a fragment.
   bool partial = false;
-  forEachLine(
-      FILE_PATH, [](const char*, size_t, void*) { return true; }, nullptr, &partial);
+  forEachLine(FILE_PATH, [](const char*, size_t, void*) { return true; }, nullptr, &partial);
   if (partial && !rewriteWithout("")) return false;
 
   Storage.ensureDirectoryExists("/.crosspoint");

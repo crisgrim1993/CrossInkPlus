@@ -4,9 +4,11 @@
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Utf8.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -17,69 +19,25 @@
 #include "CrossPointSettings.h"
 #include "RecentBooksStore.h"
 #include "activities/reader/BookReadingStats.h"
+#include "activities/reader/GlobalReadingStats.h"
+#include "activities/reader/ReadingStatsUtils.h"
+#include "components/HeaderDate.h"
 #include "components/UITheme.h"
-#include "components/UiAppHelpers.h"
-#include "components/icons/listIcons.h"
-#include "components/themes/lyra/LyraCarouselTheme.h"
 #include "fontIds.h"
+#include "util/HomeFrame.h"
 
 namespace {
-constexpr int kIconSize = 32;
-constexpr int kPlateSidePad = 22;
-constexpr int kPlatePad = 14;  // inner width margin of the title block
-constexpr int kTitlePad = 2;   // above and below the title lines
-constexpr int kPlateGap = 12;
+constexpr int kSidePad = 22;   // text inset from the page (or frame) edge
+constexpr int kPanelPad = 12;  // white panel around text, so it reads over the faded cover
+constexpr int kPanelRadius = 10;
 constexpr int kBarHeight = 6;
+// The clock: the 16 pt reading font at two and a half times its size (smoother than a 4x UI font).
+constexpr int kClockFont = LEXENDDECA_16_FONT_ID;
+constexpr int kClockScale256 = 640;
+constexpr int kMinClockScale256 = 384;
 
-// Side books are drawn like the Lyra Carousel's: about 26% of the cover's width,
-// tucked 14 px behind it, 90% / 82% of its height at the near / far edge.
-constexpr int kBookDotSize = 8;
-constexpr int kBookDotGap = 6;
-constexpr int kSideWidthPct = 26;
-constexpr int kSideTuck = 14;
-constexpr int kSideInnerHeightPct = 90;
-constexpr int kSideOuterHeightPct = 82;
-
-struct Layout {
-  Rect safe;
-  int plateBottom;  // title block bottom edge (fixed; its top depends on the title)
-};
-
-int plateHeight(const GfxRenderer& renderer, const int titleLines) {
-  const int titleLine = renderer.getLineHeight(renderer.filenameFontId(UI_12_FONT_ID));
-  const int smallLine = renderer.getLineHeight(UI_10_FONT_ID);
-  // Mirrors drawPlate: title, author line, then the bar and its text.
-  return kTitlePad + titleLine * titleLines + kTitlePad + 2 + smallLine + 8 + kBarHeight + 6 + smallLine;
-}
-
-// Depends only on screen geometry, so cached cover artwork stays valid whatever book is showing.
-Layout layoutFor(const GfxRenderer& renderer) {
-  Layout l{};
-  l.safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  // The icon row keeps the Lyra Carousel's own place at the foot of the page.
-  l.plateBottom = LyraCarouselTheme::iconRowLabelTop(renderer) - kPlateGap;
-  return l;
-}
-
-// Room for the cover: below the status row, above a two-line title block and the dots.
-Rect coverRect(const GfxRenderer& renderer) {
-  const Layout layout = layoutFor(renderer);
-  const int statusRow = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID);
-  const int top = std::max(layout.safe.y, statusRow) + 14;
-  const int dotsRow = kBookDotSize + 10;
-  const int bottom = layout.plateBottom - plateHeight(renderer, 2) - 10 - dotsRow;
-  const int availW = std::max(0, layout.safe.width - 2 * kPlateSidePad);
-  const int availH = std::max(0, bottom - top);
-  // A portrait box (2:3, like most covers), narrowed so the side books fit on both sides.
-  int w = availH * 2 / 3;
-  int h = availH;
-  const int widest = (availW + 2 * kSideTuck) * 100 / (100 + 2 * kSideWidthPct);
-  if (w > widest) {
-    w = std::max(0, widest);
-    h = w * 3 / 2;
-  }
-  return Rect{layout.safe.x + (layout.safe.width - w) / 2, top + (availH - h) / 2, w, h};
-}
+// The faded cover keeps one pixel in four of its ink (every other pixel of every other row).
+bool keepsInk(const int x, const int y) { return (x & 1) == 0 && (y & 1) == 0; }
 
 std::string coverThumbPath(const RecentBook& book, const Rect& full) {
   if (book.coverBmpPath.empty()) return {};
@@ -89,199 +47,183 @@ std::string coverThumbPath(const RecentBook& book, const Rect& full) {
   return UITheme::getCoverThumbPath(book.coverBmpPath, full.width, full.height, false);
 }
 
-bool drawCoverBitmap(const GfxRenderer& renderer, const RecentBook& book, const Rect& full) {
-  const std::string path = coverThumbPath(book, full);
-  if (path.empty() || !Storage.exists(path.c_str())) return false;
+// The cover fills the area (cropped to its shape), then most of its ink is lifted off.
+void drawFadedCover(const GfxRenderer& renderer, const RecentBook& book, const Rect& area) {
+  const std::string path = coverThumbPath(book, area);
+  if (path.empty() || !Storage.exists(path.c_str())) return;
   FsFile file;
-  if (!Storage.openFileForRead("HOME", path, file)) return false;
+  if (!Storage.openFileForRead("HOME", path, file)) return;
   Bitmap bitmap(file);
-  bool drawn = false;
   if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
-    const float scale = std::min(1.0f, std::min(static_cast<float>(full.width) / bitmap.getWidth(),
-                                                static_cast<float>(full.height) / bitmap.getHeight()));
-    const int w = std::min(full.width, std::max(1, static_cast<int>(bitmap.getWidth() * scale + 0.5f)));
-    const int h = std::min(full.height, std::max(1, static_cast<int>(bitmap.getHeight() * scale + 0.5f)));
-    drawn = renderer.drawBitmap(bitmap, full.x + (full.width - w) / 2, full.y + (full.height - h) / 2, w, h);
-  }
-  file.close();
-  return drawn;
-}
-
-// No artwork: a book icon and the title inside the cover box.
-void drawCoverPlaceholder(const GfxRenderer& renderer, const RecentBook& book, const Rect& area) {
-  const int fontId = renderer.filenameFontId(UI_10_FONT_ID);
-  const int lineHeight = renderer.getLineHeight(fontId);
-  const std::string& title = book.title.empty() ? book.path : book.title;
-  const auto lines = renderer.wrappedText(fontId, title.c_str(), std::max(1, area.width - 16), 4, EpdFontFamily::BOLD);
-  int y = area.y + area.height / 3;
-  drawLucideIcon(renderer, icon_book_open_32, area.x + (area.width - kIconSize) / 2, y - kIconSize - 10);
-  for (const auto& line : lines) {
-    const int w = renderer.getTextWidth(fontId, line.c_str(), EpdFontFamily::BOLD);
-    renderer.drawText(fontId, area.x + (area.width - w) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += lineHeight;
-  }
-}
-
-void drawPlate(const GfxRenderer& renderer, const Layout& layout, const RecentBook& book, const BookReadingStats* stats,
-               const float progressPercent) {
-  int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
-  const int smallFont = renderer.filenameFontId(UI_10_FONT_ID);
-  const int smallLine = renderer.getLineHeight(smallFont);
-  const int x = layout.safe.x + kPlateSidePad;
-  const int width = layout.safe.width - 2 * kPlateSidePad;
-  const int innerW = width - 2 * kPlatePad;
-
-  const char* titleText = (book.title.empty() ? book.path : book.title).c_str();
-  auto titleLines = renderer.wrappedText(titleFont, titleText, innerW, 3, EpdFontFamily::BOLD);
-  if (titleLines.size() > 2) {
-    // Too long for two lines at this size (a narrow frame): use the smaller size, which keeps all of it.
-    titleFont = smallFont;
-    titleLines = renderer.wrappedText(titleFont, titleText, innerW, 2, EpdFontFamily::BOLD);
-  }
-  const int titleLine = renderer.getLineHeight(titleFont);
-  const int plateH = plateHeight(renderer, std::max<int>(1, static_cast<int>(titleLines.size())));
-  int y = layout.plateBottom - plateH + kTitlePad;
-  for (const auto& line : titleLines) {
-    const int w = renderer.getTextWidth(titleFont, line.c_str(), EpdFontFamily::BOLD);
-    renderer.drawText(titleFont, x + (width - w) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
-    y += titleLine;
-  }
-  y += 2;
-  if (!book.author.empty()) {
-    const auto author = renderer.truncatedText(smallFont, book.author.c_str(), innerW, EpdFontFamily::REGULAR);
-    const int w = renderer.getTextWidth(smallFont, author.c_str(), EpdFontFamily::REGULAR);
-    renderer.drawText(smallFont, x + (width - w) / 2, y, author.c_str(), true, EpdFontFamily::REGULAR);
-  }
-  y += smallLine + 8;
-
-  const bool hasProgress = progressPercent >= 0.0f;
-  const float pct = std::clamp(progressPercent, 0.0f, 100.0f);
-  const int barX = x + kPlatePad + 10;
-  const int barW = innerW - 20;
-  renderer.fillRectDither(barX, y, barW, kBarHeight, Color::LightGray);
-  renderer.drawRect(barX, y, barW, kBarHeight, true);
-  if (hasProgress && pct > 0.0f) {
-    renderer.fillRect(barX, y, std::clamp(static_cast<int>(pct / 100.0f * barW), 2, barW), kBarHeight, true);
-  }
-  y += kBarHeight + 6;
-
-  char text[64] = "";
-  if (hasProgress) {
-    snprintf(text, sizeof(text), tr(STR_COVER_PROGRESS_FORMAT), static_cast<int>(pct + 0.5f));
-    if (stats != nullptr && stats->estimatedTimeLeftSeconds > 0) {
-      char left[32];
-      BookReadingStats::formatDuration(stats->estimatedTimeLeftSeconds, left, sizeof(left));
-      char full[64];
-      snprintf(full, sizeof(full), tr(STR_COVER_PROGRESS_LEFT_FORMAT), static_cast<int>(pct + 0.5f), left);
-      // The time left is dropped, not cut off, when the window is too narrow for all of it.
-      if (renderer.getTextWidth(smallFont, full, EpdFontFamily::REGULAR) <= innerW) {
-        snprintf(text, sizeof(text), "%s", full);
+    const float srcRatio = static_cast<float>(bitmap.getWidth()) / static_cast<float>(bitmap.getHeight());
+    const float dstRatio = static_cast<float>(area.width) / static_cast<float>(std::max(1, area.height));
+    float cropX = 0.0f;
+    float cropY = 0.0f;
+    if (srcRatio > dstRatio) cropX = std::max(0.0f, 1.0f - dstRatio / srcRatio);
+    if (srcRatio < dstRatio) cropY = std::max(0.0f, 1.0f - srcRatio / dstRatio);
+    renderer.drawBitmap(bitmap, area.x, area.y, area.width, area.height, cropX, cropY);
+    for (int y = area.y; y < area.y + area.height; ++y) {
+      for (int x = area.x; x < area.x + area.width; ++x) {
+        if (!keepsInk(x, y)) renderer.drawPixel(x, y, false);
       }
     }
+  } else {
+    LOG_ERR("QUIET", "Cover unreadable: %s", path.c_str());
   }
-  if (text[0] != '\0') {
-    const auto fitted = renderer.truncatedText(smallFont, text, innerW, EpdFontFamily::REGULAR);
-    const int w = renderer.getTextWidth(smallFont, fitted.c_str(), EpdFontFamily::REGULAR);
-    renderer.drawText(smallFont, x + (width - w) / 2, y, fitted.c_str(), true, EpdFontFamily::REGULAR);
+  file.close();
+}
+
+int utf8Width(const GfxRenderer& renderer, const char* text, const int scale256) {
+  return renderer.getTextWidth(kClockFont, text, EpdFontFamily::BOLD) * scale256 / 256;
+}
+
+// The time, large, centred on centreX with its baseline at baselineY. Returns its height.
+int drawClock(const GfxRenderer& renderer, const char* time, const int centreX, const int baselineY, int scale256) {
+  int x = centreX - utf8Width(renderer, time, scale256) / 2;
+  const auto* p = reinterpret_cast<const unsigned char*>(time);
+  while (*p) {
+    const uint32_t cp = utf8NextCodepoint(&p);
+    x += renderer.drawScaledCodepoint(kClockFont, cp, EpdFontFamily::BOLD, x, baselineY, scale256);
   }
+  return renderer.getFontAscenderSize(kClockFont) * scale256 / 256;
+}
+
+void panel(const GfxRenderer& renderer, const int x, const int y, const int w, const int h) {
+  renderer.fillRoundedRect(x, y, w, h, kPanelRadius, Color::White);
+}
+
+void centred(const GfxRenderer& renderer, const int fontId, const int left, const int width, const int y,
+             const char* text, const EpdFontFamily::Style style) {
+  const auto fitted = renderer.truncatedText(fontId, text, width, style);
+  const int w = renderer.getTextWidth(fontId, fitted.c_str(), style);
+  renderer.drawText(fontId, left + (width - w) / 2, y, fitted.c_str(), true, style);
 }
 }  // namespace
 
-Rect QuietTheme::getHomeCoverRect(const GfxRenderer& renderer) { return coverRect(renderer); }
-
-Rect QuietTheme::getHomeCoverCacheRect(const GfxRenderer& renderer) {
-  const Rect area = getHomeCoverRect(renderer);
-  if (area.width <= 0) return area;
-  // The books beside the cover, the white ring round it and the dots under it are all cached artwork.
-  const int reach = area.width * kSideWidthPct / 100 - kSideTuck + 2;
-  const int x0 = std::max(0, area.x - reach);
-  const int x1 = std::min(renderer.getScreenWidth(), area.x + area.width + reach);
-  const int y0 = std::max(0, area.y - 4);
-  return Rect{x0, y0, x1 - x0, area.height + 4 + kBookDotSize + 12};
-}
-
-void QuietTheme::drawStatus(const GfxRenderer& renderer) const {
-  drawDisplayStatusBar(renderer, UITheme::getHeaderRect(renderer, 0).y);
+Rect QuietTheme::getHomeCoverRect(const GfxRenderer& renderer) {
+  const int width = renderer.getScreenWidth();
+  const int height = renderer.getScreenHeight();
+  if (HomeFrame::current()[0] != '\0') {
+    const auto frame = HomeFrame::insets(renderer);
+    return Rect{frame.left, frame.top, std::max(0, width - frame.left - frame.right),
+                std::max(0, height - frame.top - frame.bottom)};
+  }
+  return Rect{0, 0, width, height};
 }
 
 void QuietTheme::drawRecentBookCover(GfxRenderer& renderer, Rect /*rect*/, const std::vector<RecentBook>& recentBooks,
                                      int selectorIndex, bool& coverRendered, bool& coverBufferStored,
-                                     bool& /*bufferRestored*/, const std::function<bool()>& storeCoverBuffer,
+                                     bool& /*bufferRestored*/, const std::function<bool()>& /*storeCoverBuffer*/,
                                      const BookReadingStats* stats, float progressPercent,
-                                     const GlobalReadingStats* /*globalStats*/,
-                                     const char* /*currentChapterTitle*/) const {
-  if (recentBooks.empty()) {
-    // Nothing to read yet: the icons still work, the page stays plain.
-    coverRendered = false;
-    coverBufferStored = false;
-    return;
-  }
-  const Layout layout = layoutFor(renderer);
-  const int count = static_cast<int>(recentBooks.size());
+                                     const GlobalReadingStats* globalStats, const char* /*currentChapterTitle*/) const {
+  // Drawn whole every time (the clock changes each minute), so nothing is cached.
+  coverRendered = false;
+  coverBufferStored = false;
 
-  // Like the Lyra Carousel: while a book is selected Left/Right change the centred book;
-  // moving on to the icons leaves the last book in the middle.
-  const bool switching = count >= 2;
-  static int lastCenter = -1;
-  const bool onBook = switching && selectorIndex >= 0 && selectorIndex < count;
-  int center = 0;
-  if (switching) center = onBook ? selectorIndex : std::clamp(lastCenter, 0, count - 1);
-  if (center != lastCenter) {
-    coverRendered = false;
-    coverBufferStored = false;
-  }
-  lastCenter = center;
-  const RecentBook& book = recentBooks[center];
   const Rect area = getHomeCoverRect(renderer);
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int left = safe.x + kSidePad;
+  const int width = std::max(0, safe.width - 2 * kSidePad);
+  const int centreX = safe.x + safe.width / 2;
 
-  if (!coverRendered) {
-    // Stale pixels from the previous book must not survive: drawing only ever adds ink.
-    const Rect cache = getHomeCoverCacheRect(renderer);
-    renderer.fillRect(cache.x, cache.y, cache.width, cache.height, false);
-    if (switching && area.width > 0 && area.height > 0) {
-      // The previous book on the left, the next on the right, tucked behind the cover.
-      const int sideW = area.width * kSideWidthPct / 100;
-      const int innerH = area.height * kSideInnerHeightPct / 100;
-      const int outerH = area.height * kSideOuterHeightPct / 100;
-      const int sideY = area.y + (area.height - std::max(innerH, outerH)) / 2;
-      LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[(center + count - 1) % count],
-                                                  area.x - sideW + kSideTuck, sideY, sideW, innerH, outerH);
-      if (count >= 3) {
-        LyraCarouselTheme::drawSideCoverPerspective(renderer, recentBooks[(center + 1) % count],
-                                                    area.x + area.width - kSideTuck, sideY, sideW, outerH, innerH);
-      }
-      // A white ring separates the cover from the books behind it.
-      renderer.fillRect(area.x - 4, area.y - 4, area.width + 8, area.height + 8, false);
-    }
-    if (!drawCoverBitmap(renderer, book, area)) drawCoverPlaceholder(renderer, book, area);
-    if (switching) {
-      // One dot per recent book, the centred one filled.
-      const int dotsW = count * kBookDotSize + (count - 1) * kBookDotGap;
-      int dotX = area.x + (area.width - dotsW) / 2;
-      const int dotY = area.y + area.height + 8;
-      for (int i = 0; i < count; ++i) {
-        if (i == center) {
-          renderer.fillRect(dotX, dotY, kBookDotSize, kBookDotSize, true);
-        } else {
-          renderer.drawRect(dotX, dotY, kBookDotSize, kBookDotSize, true);
-        }
-        dotX += kBookDotSize + kBookDotGap;
-      }
-    }
-    coverBufferStored = storeCoverBuffer();
-    coverRendered = coverBufferStored;
-  }
-  if (area.width > 0 && area.height > 0) {
-    // Live, over the cached artwork: a heavier outline while a book is the selection.
-    renderer.drawRoundedRect(area.x, area.y, area.width, area.height, onBook ? 3 : 1, 6, true);
-  }
-  drawPlate(renderer, layout, book, stats, progressPercent);
-}
+  const RecentBook* book = nullptr;
+  if (!recentBooks.empty()) book = &recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)];
+  if (book != nullptr && area.width > 0 && area.height > 0) drawFadedCover(renderer, *book, area);
 
-void QuietTheme::drawButtonMenu(GfxRenderer& renderer, Rect /*rect*/, int buttonCount, int selectedIndex,
-                                const std::function<const char*(int index)>& buttonLabel,
-                                const std::function<UIIcon(int index)>& rowIcon) const {
-  if (buttonCount <= 0) return;
-  // The Lyra Carousel's icon row, the selected icon's name above it.
-  LyraCarouselTheme::drawIconRow(renderer, buttonCount, selectedIndex, buttonLabel, rowIcon);
+  drawDisplayStatusBar(renderer, UITheme::getHeaderRect(renderer, 0).y);
+
+  // Clock and date in the top third.
+  char time[16] = "";
+  char date[48] = "";
+  const bool hasTime = halClock.isAvailable() &&
+                       halClock.formatTime(time, sizeof(time), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1);
+  const bool hasDate = formatHeaderDateText(date, sizeof(date));
+  const int smallLine = renderer.getLineHeight(UI_10_FONT_ID);
+  const int statusBottom = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID);
+  if (hasTime) {
+    int scale = kClockScale256;
+    while (scale > kMinClockScale256 && utf8Width(renderer, time, scale) > width - 2 * kPanelPad) scale -= 64;
+    const int clockH = renderer.getFontAscenderSize(kClockFont) * scale / 256;
+    const int clockW = utf8Width(renderer, time, scale);
+    const int top = std::max(statusBottom + 16, safe.y + safe.height / 6);
+    const int panelH = clockH + 2 * kPanelPad + (hasDate ? smallLine + 6 : 0);
+    panel(renderer, centreX - clockW / 2 - kPanelPad * 2, top - kPanelPad, clockW + kPanelPad * 4, panelH);
+    drawClock(renderer, time, centreX, top + clockH, scale);
+    if (hasDate) centred(renderer, UI_10_FONT_ID, left, width, top + clockH + 8, date, EpdFontFamily::REGULAR);
+  } else if (hasDate) {
+    const int top = std::max(statusBottom + 16, safe.y + safe.height / 6);
+    panel(renderer, left, top - kPanelPad, width, smallLine + 2 * kPanelPad);
+    centred(renderer, UI_10_FONT_ID, left, width, top, date, EpdFontFamily::REGULAR);
+  }
+
+  if (book == nullptr) return;
+
+  // The book block sits at the foot of the page, above the button hints.
+  const int titleFont = renderer.filenameFontId(UI_12_FONT_ID);
+  const int smallFont = renderer.filenameFontId(UI_10_FONT_ID);
+  const int titleLine = renderer.getLineHeight(titleFont);
+  const std::string& title = book->title.empty() ? book->path : book->title;
+  const auto titleLines = renderer.wrappedText(titleFont, title.c_str(), width - 2 * kPanelPad, 2, EpdFontFamily::BOLD);
+
+  const bool hasProgress = progressPercent >= 0.0f;
+  const float pct = std::clamp(progressPercent, 0.0f, 100.0f);
+  char progressText[64] = "";
+  if (hasProgress) {
+    snprintf(progressText, sizeof(progressText), tr(STR_COVER_PROGRESS_FORMAT), static_cast<int>(pct + 0.5f));
+    if (stats != nullptr && stats->estimatedTimeLeftSeconds > 0) {
+      char left[32];
+      BookReadingStats::formatDuration(stats->estimatedTimeLeftSeconds, left, sizeof(left));
+      snprintf(progressText, sizeof(progressText), tr(STR_COVER_PROGRESS_LEFT_FORMAT), static_cast<int>(pct + 0.5f),
+               left);
+    }
+  }
+  char statsText[64] = "";
+  if (globalStats != nullptr && SETTINGS.shouldTrackReadingStats()) {
+    ReadingStatsDateTime today;
+    const uint16_t streak =
+        getCurrentLocalReadingStatsDateTime(today) ? globalStats->currentReadingStreak(&today.date) : 0;
+    if (streak > 0)
+      snprintf(statsText, sizeof(statsText), tr(STR_STATS_DAY_STREAK_FORMAT), static_cast<unsigned>(streak));
+    if (stats != nullptr && stats->totalReadingSeconds > 0) {
+      char read[32];
+      BookReadingStats::formatDuration(stats->totalReadingSeconds, read, sizeof(read));
+      char both[64];
+      char readText[40];
+      snprintf(readText, sizeof(readText), tr(STR_QUIET_TIME_READ_FORMAT), read);
+      snprintf(both, sizeof(both), statsText[0] ? "%s · %s" : "%s%s", readText, statsText);
+      snprintf(statsText, sizeof(statsText), "%s", both);
+    }
+  }
+
+  int blockH = titleLine * static_cast<int>(titleLines.size());
+  if (!book->author.empty()) blockH += smallLine + 2;
+  if (hasProgress) blockH += 10 + kBarHeight + 6 + smallLine;
+  if (statsText[0]) blockH += smallLine + 2;
+  const int bottom = safe.y + safe.height - 14;
+  int y = bottom - blockH;
+  panel(renderer, left, y - kPanelPad, width, blockH + 2 * kPanelPad);
+  for (const auto& line : titleLines) {
+    centred(renderer, titleFont, left + kPanelPad, width - 2 * kPanelPad, y, line.c_str(), EpdFontFamily::BOLD);
+    y += titleLine;
+  }
+  if (!book->author.empty()) {
+    y += 2;
+    centred(renderer, smallFont, left + kPanelPad, width - 2 * kPanelPad, y, book->author.c_str(),
+            EpdFontFamily::REGULAR);
+    y += smallLine;
+  }
+  if (hasProgress) {
+    y += 10;
+    const int barX = left + kPanelPad * 2;
+    const int barW = width - kPanelPad * 4;
+    renderer.drawRect(barX, y, barW, kBarHeight, true);
+    if (pct > 0.0f) renderer.fillRect(barX, y, std::clamp(static_cast<int>(pct / 100.0f * barW), 2, barW), kBarHeight);
+    y += kBarHeight + 6;
+    centred(renderer, smallFont, left + kPanelPad, width - 2 * kPanelPad, y, progressText, EpdFontFamily::REGULAR);
+    y += smallLine;
+  }
+  if (statsText[0]) {
+    y += 2;
+    centred(renderer, smallFont, left + kPanelPad, width - 2 * kPanelPad, y, statsText, EpdFontFamily::REGULAR);
+  }
 }

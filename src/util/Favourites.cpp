@@ -3,6 +3,7 @@
 #include <HalStorage.h>
 #include <LibraryFormat.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <OwnedFileSwap.h>
 #include <common/FsApiConstants.h>
 
@@ -27,14 +28,21 @@ using LineFn = void (*)(const char* line, size_t len, void* ctx);
 bool forEachLine(LineFn fn, void* ctx) {
   HalFile file;
   if (!Storage.openFileForRead("FAV", Favourites::FILE_PATH, file)) return !Storage.exists(Favourites::FILE_PATH);
-  // Static: callers hold favouritesMutex, and these would exceed the
-  // ~256-byte stack guideline.
-  static uint8_t chunk[128];
-  static char line[MAX_PATH_BYTES];
+  // Heap while reading, not static: a static buffer would hold DRAM for good, and
+  // TLS downloads (Plugin Hub) need every free byte. The stack is too small for it.
+  constexpr size_t CHUNK_BYTES = 128;
+  auto buffer = makeUniqueNoThrow<uint8_t[]>(CHUNK_BYTES + MAX_PATH_BYTES);
+  if (!buffer) {
+    LOG_ERR("FAV", "OOM: read buffer");
+    file.close();
+    return false;
+  }
+  uint8_t* chunk = buffer.get();
+  char* line = reinterpret_cast<char*>(buffer.get() + CHUNK_BYTES);
   size_t len = 0;
   bool ok = true;
   for (;;) {
-    const int n = file.read(chunk, sizeof(chunk));
+    const int n = file.read(chunk, CHUNK_BYTES);
     if (n < 0) {
       ok = false;
       break;
@@ -46,7 +54,7 @@ bool forEachLine(LineFn fn, void* ctx) {
         if (len > 0 && line[len - 1] == '\r') --len;
         if (len > 0) fn(line, len, ctx);
         len = 0;
-      } else if (len < sizeof(line)) {
+      } else if (len < MAX_PATH_BYTES) {
         line[len++] = c;
       }
     }

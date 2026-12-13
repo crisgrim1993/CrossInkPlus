@@ -118,7 +118,15 @@ class HomeActivity final : public Activity {
   void onShortsOpen();
   void onThemePickerOpen();
   void switchToNextTheme();
+  bool
+  handleLivePicker();  // live theme picker: true while it owns the buttons  // true while the picker owns the buttons
+  void drawLivePickerBanner() const;
 
+ public:
+  // Live theme picker (button devices): Home itself is the preview, theme then frame.
+  void startLivePicker();
+
+ private:
   int getMenuItemCount() const;
   bool storeCoverBuffer();    // Store frame buffer for cover image
   bool restoreCoverBuffer();  // Restore frame buffer from stored cover

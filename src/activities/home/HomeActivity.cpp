@@ -4,6 +4,7 @@
 #include <Epub.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalStorage.h>
 #include <I18n.h>
@@ -59,6 +60,54 @@ constexpr uint32_t CAROUSEL_FRAME_MIN_FREE_AFTER_ALLOC = 64U * 1024U;
 constexpr uint32_t CAROUSEL_FRAME_MIN_MAX_ALLOC_AFTER_ALLOC = 24U * 1024U;
 constexpr unsigned long HOME_BOOK_SWAP_LONG_PRESS_MS = 1000;
 constexpr unsigned long HOME_THEME_LONG_PRESS_MS = 1000;
+// Set when a held Select switches theme. The rebuilt Home still sees Select held (with its
+// full held time), so it must wait for the release before another hold can switch again.
+bool gThemeHoldLatched = false;
+// The time Quiet's clock last showed, so Home redraws once a minute and no more.
+char quietClockShown[16] = "";
+
+// Live theme picker: Home shows each theme (then each frame) for real, with your book,
+// and a banner says which one it is. Nothing is saved until Done; Back undoes it.
+// Kept outside HomeActivity because every theme change rebuilds Home.
+struct LivePicker {
+  bool active = false;
+  bool frameStep = false;
+  bool waitForRelease = false;  // the press that opened the picker must not move it
+  uint8_t savedTheme = 0;
+  char savedFrame[HomeFrame::MAX_NAME] = "";
+  int themeIndex = 0;
+  int frameIndex = 0;
+};
+LivePicker gPicker;
+
+// Quiet and Lyra Carousel first, then the rest in Settings order.
+int livePickerThemes(HomeThemes::Entry* out) {
+  HomeThemes::Entry all[HomeThemes::MAX_THEMES];
+  const int count = HomeThemes::available(all);
+  int n = 0;
+  for (const bool featured : {true, false}) {
+    for (int i = 0; i < count; ++i) {
+      const bool isFeatured = all[i].value == CrossPointSettings::UI_THEME::QUIET ||
+                              all[i].value == CrossPointSettings::UI_THEME::LYRA_CAROUSEL;
+      if (isFeatured == featured) out[n++] = all[i];
+    }
+  }
+  return n;
+}
+
+// "" (no frame) first, then the frames on the card; the saved frame is always offered.
+void livePickerFrames(std::vector<std::string>& out) {
+  HomeFrame::list(out);
+  if (gPicker.savedFrame[0] != '\0' && std::find(out.begin(), out.end(), gPicker.savedFrame) == out.end()) {
+    out.emplace_back(gPicker.savedFrame);
+    std::sort(out.begin(), out.end());
+  }
+  out.insert(out.begin(), std::string());
+}
+bool themeHoldFired(const bool pressed, const unsigned long heldMs) {
+  if (gThemeHoldLatched) return false;
+  return pressed && heldMs >= HOME_THEME_LONG_PRESS_MS;
+}
 
 enum class HomeMenuAction {
   BrowseFiles,
@@ -352,17 +401,9 @@ bool isDashboardTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::DASHBOARD;
 }
 
-bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
-
-// True when the page being drawn puts the neighbouring books beside the cover.
+// Quiet is a lock screen: no icons on the page, so it uses Minimal's buttons (Select opens the menu).
 bool isQuietTheme() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::QUIET; }
-
-// How many recent books are selectable stops before the icons on Quiet (like the Lyra Carousel).
-// Zero unless there is more than one book to switch between.
-int coverBookSlots(const std::vector<RecentBook>& books) {
-  if (!isQuietTheme() || books.size() < 2) return 0;
-  return std::min(static_cast<int>(books.size()), UITheme::getInstance().getMetrics().homeRecentBooksCount);
-}
+bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme() || isQuietTheme(); }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -869,7 +910,7 @@ void HomeActivity::onEnter() {
   carouselCoverTouchDownWasSelected = false;
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
-  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction() || isQuietTheme();
+  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
   backPressSeen = false;
   minimalMenuIndex = 0;
   minimalHomeNavIndex = -1;
@@ -878,11 +919,9 @@ void HomeActivity::onEnter() {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   // Quiet shows the previous and next book beside the cover, so it needs three.
-  const int sideBookCount = isQuietTheme() ? 3 : 0;
   const int recentBooksToLoad =
-      coverGridUi
-          ? CoverGridHomeUi::MAX_BOOKS
-          : std::max({kMaxCachedBooks, metrics.homeRecentBooksCount, sideBookCount});  // same list on every theme
+      coverGridUi ? CoverGridHomeUi::MAX_BOOKS
+                  : std::max(kMaxCachedBooks, metrics.homeRecentBooksCount);  // same list on every theme
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
   gridHasContinueReading = !recentBooks.empty();
@@ -944,15 +983,6 @@ void HomeActivity::onEnter() {
     }
     coverGridUi->begin(recentBooks, hasPlugins, gridHasContinueReading,
                        gridHasContinueReading ? loadRecentBookProgress(recentBooks.front()) : -1.0f);
-  } else if (isQuietTheme()) {
-    // Books (when they can be switched) come first, then the cards; returning from a card re-selects it.
-    const int bookSlots = coverBookSlots(recentBooks);
-    selectorIndex = bookSlots > 0 ? std::clamp(lastCarouselBookIndex, 0, bookSlots - 1) : 0;
-    if (initialMenuItem != HomeMenuItem::NONE) {
-      const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
-      const int cardIndex = findMenuActionIndex(cards, homeActionForInitialMenuItem(initialMenuItem));
-      if (cardIndex >= 0) selectorIndex = bookSlots + cardIndex;
-    }
   } else if (initialMenuItem != HomeMenuItem::NONE) {
     const bool includeContinueReading = metrics.homeContinueReadingInMenu && !recentBooks.empty();
     const auto menuItems =
@@ -1468,6 +1498,17 @@ void HomeActivity::preRenderCarouselFrames() {
 }
 
 void HomeActivity::loop() {
+  if (handleLivePicker()) return;
+  if (gThemeHoldLatched && !mappedInput.isPressed(MappedInputManager::Button::Confirm)) gThemeHoldLatched = false;
+  if (isQuietTheme() && !minimalMenuOpen && halClock.isAvailable()) {
+    // Quiet shows a clock: redraw when the minute changes (cheap: the page is not cached).
+    char now[16];
+    if (halClock.formatTime(now, sizeof(now), SETTINGS.clockUtcOffsetQ, SETTINGS.clockFormat == 1) &&
+        std::strcmp(now, quietClockShown) != 0) {
+      if (quietClockShown[0] != '\0') requestUpdate();
+      std::snprintf(quietClockShown, sizeof(quietClockShown), "%s", now);
+    }
+  }
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
       quickActionsLongPowerHandled = false;
@@ -1519,113 +1560,6 @@ void HomeActivity::loop() {
     buttonNavigator.onPressAndContinuous({MappedInputManager::Button::Right}, [this, &cycleBand] {
       cycleBand(static_cast<int>(recentBooks.size()), 4 + hasPlugins, 1);
     });
-    return;
-  }
-
-  if (isQuietTheme()) {
-    // Cards: Left/Right move through a looping row, Select opens the card,
-    // Read opens the book. Holding Select changes theme; holding Back shows the
-    // next recent book.
-    const int releasedFrontButton = mappedInput.getReleasedFrontButton();
-    if (minimalSuppressInitialFrontRelease) {
-      if (releasedFrontButton >= 0) {
-        minimalSuppressInitialFrontRelease = false;
-        return;
-      }
-      if (isAnyFrontButtonPressed(mappedInput)) return;
-      minimalSuppressInitialFrontRelease = false;
-    }
-    if (homeBookSwapLongPressHandled) {
-      if (releasedFrontButton == HalGPIO::BTN_BACK || !mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK)) {
-        homeBookSwapLongPressHandled = false;
-      }
-      return;
-    }
-    if (mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM) &&
-        mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
-      mappedInput.suppressNextConfirmRelease();
-      switchToNextTheme();
-      return;
-    }
-    if (canStepHomeBook() && mappedInput.isFrontButtonPressed(HalGPIO::BTN_BACK) &&
-        mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
-      homeBookSwapLongPressHandled = true;
-      stepHomeBook(+1);
-      return;
-    }
-
-    const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
-    const int cardCount = static_cast<int>(cards.size());
-    if (cardCount <= 0) return;
-    const int bookSlots = coverBookSlots(recentBooks);
-    const int stops = bookSlots + cardCount;
-    selectorIndex = std::clamp(selectorIndex, 0, stops - 1);
-
-    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) backPressSeen = true;
-    if (mappedInput.wasReleased(MappedInputManager::Button::Back) && backPressSeen && !recentBooks.empty()) {
-      onContinueReading();
-      return;
-    }
-    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-      if (selectorIndex < bookSlots) {
-        onSelectBook(recentBooks[selectorIndex].path);  // Select on a book opens it
-        return;
-      }
-      switch (cards[selectorIndex - bookSlots].action) {
-        case HomeMenuAction::BrowseFiles:
-          onFileBrowserOpen();
-          break;
-        case HomeMenuAction::Library:
-          onLibraryOpen();
-          break;
-        case HomeMenuAction::Plugins:
-          onPluginsOpen();
-          break;
-        case HomeMenuAction::ReadingStats:
-          onReadingStatsOpen();
-          break;
-        case HomeMenuAction::Bookmarks:
-          onSavedItemsOpen();
-          break;
-        case HomeMenuAction::FileTransfer:
-          onFileTransferOpen();
-          break;
-        case HomeMenuAction::MyWords:
-          onMyWordsOpen();
-          break;
-        case HomeMenuAction::Shorts:
-          onShortsOpen();
-          break;
-        case HomeMenuAction::Theme:
-          onThemePickerOpen();
-          break;
-        case HomeMenuAction::Favourites:
-          activityManager.goToLibrary(/*favourites=*/true);
-          break;
-        case HomeMenuAction::Settings:
-          onSettingsOpen();
-          break;
-        case HomeMenuAction::ContinueReading:
-          onContinueReading();
-          break;
-      }
-      return;
-    }
-    // Left/Right walk the books first, then the icons, and wrap round (as on the Lyra Carousel).
-    const auto moveTo = [this, bookSlots](const int next) {
-      const int previousBook = getHighlightedBookIndex();
-      selectorIndex = next;
-      if (selectorIndex < bookSlots) lastCarouselBookIndex = selectorIndex;
-      if (getHighlightedBookIndex() != previousBook) {
-        // A different book is in the middle: its stats and cover artwork are new.
-        bookStatsCached = false;
-        updateHighlightedBookContext();
-        invalidateCoverCache();
-      }
-      requestUpdate();
-    };
-    buttonNavigator.onNext([this, stops, moveTo] { moveTo(ButtonNavigator::nextIndex(selectorIndex, stops)); });
-    buttonNavigator.onPrevious([this, stops, moveTo] { moveTo(ButtonNavigator::previousIndex(selectorIndex, stops)); });
     return;
   }
 
@@ -1776,8 +1710,7 @@ void HomeActivity::loop() {
 
     // Hold the Select/Menu button: next theme. The new Home ignores the
     // still-held button's release (minimalSuppressInitialFrontRelease).
-    if (mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM) &&
-        mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
+    if (themeHoldFired(mappedInput.isFrontButtonPressed(HalGPIO::BTN_CONFIRM), mappedInput.getHeldTime())) {
       switchToNextTheme();
       return;
     }
@@ -1931,8 +1864,8 @@ void HomeActivity::loop() {
     return;
   }
 
-  if (!carouselTouchOnly && mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
-      mappedInput.getHeldTime() >= HOME_THEME_LONG_PRESS_MS) {
+  if (!carouselTouchOnly &&
+      themeHoldFired(mappedInput.isPressed(MappedInputManager::Button::Confirm), mappedInput.getHeldTime())) {
     // The rebuilt Home must not treat this release as "open the selection".
     mappedInput.suppressNextConfirmRelease();
     switchToNextTheme();
@@ -2326,7 +2259,16 @@ void HomeActivity::render(RenderLock&&) {
   };
   const auto displayHomeBuffer = [this, &hintLabels, &hintsDrawn] {
     HomeFrame::draw(renderer);
-    if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
+    if (gPicker.active) {
+      // The picker's own buttons replace the page's.
+      hintLabels[0] = gPicker.frameStep ? tr(STR_BACK) : tr(STR_CANCEL);
+      hintLabels[1] = gPicker.frameStep ? tr(STR_DONE) : tr(STR_NEXT_STEP);
+      hintLabels[2] = tr(STR_DIR_LEFT);
+      hintLabels[3] = tr(STR_DIR_RIGHT);
+      hintsDrawn = true;
+      GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
+      drawLivePickerBanner();
+    } else if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
       GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
     }
     renderer.displayBuffer(initialRefreshMode);
@@ -2365,44 +2307,6 @@ void HomeActivity::render(RenderLock&&) {
     return;
   }
 
-  if (isQuietTheme()) {
-    renderer.clearScreen();
-    const auto cards = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
-    const int cardCount = static_cast<int>(cards.size());
-    const int bookSlots = coverBookSlots(recentBooks);
-    selectorIndex = std::clamp(selectorIndex, 0, std::max(0, bookSlots + cardCount - 1));
-
-    // The cover is cached as one block; the status pill, label and cards are drawn live on top.
-    const int screenW = renderer.getScreenWidth();
-    const Rect coverArea = QuietTheme::getHomeCoverCacheRect(renderer);
-    coverRectX = coverArea.x;
-    coverRectY = coverArea.y;
-    coverRectW = coverArea.width;
-    coverRectH = coverArea.height;
-    bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    GUI.drawRecentBookCover(renderer, Rect{0, 0, screenW, renderer.getScreenHeight()}, recentBooks,
-                            bookSlots > 0 ? selectorIndex : 0, coverRendered, coverBufferStored, bufferRestored,
-                            std::bind(&HomeActivity::storeCoverBuffer, this),
-                            hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr, currentBookProgressPercent,
-                            &globalStats, nullptr);
-
-    static_cast<const QuietTheme&>(GUI).drawStatus(renderer);
-
-    GUI.drawButtonMenu(
-        renderer, Rect{}, cardCount, selectorIndex - bookSlots, [&cards](int index) { return cards[index].label; },
-        [&cards](int index) { return cards[index].icon; });
-    const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_SELECT), tr(STR_DIR_LEFT),
-                                              tr(STR_DIR_RIGHT));
-    drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-    displayHomeBuffer();
-
-    if (!recentsLoaded && !recentsLoading) {
-      recentsLoading = true;
-      loadRecentCovers(metrics.homeCoverHeight);
-    }
-    return;
-  }
-
   if (usesMinimalHomeInteraction()) {
     renderer.clearScreen();
 
@@ -2424,7 +2328,8 @@ void HomeActivity::render(RenderLock&&) {
     }
 
     bool bufferRestored = coverBufferStored && restoreCoverBuffer();
-    GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
+    // Quiet's lock screen draws its own clock and status over the whole page.
+    if (!isQuietTheme()) GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
 
     coverRectX = safe.x;
     coverRectY = homeTop;
@@ -2721,6 +2626,10 @@ void HomeActivity::onShortsOpen() {
 }
 
 void HomeActivity::onThemePickerOpen() {
+  if (!mappedInput.hasTouchHardware()) {
+    startLivePicker();
+    return;
+  }
   auto picker = makeUniqueNoThrow<ThemePickerActivity>(renderer, mappedInput);
   if (!picker) {
     LOG_ERR("HOME", "OOM: theme picker (%u bytes)", static_cast<unsigned>(sizeof(ThemePickerActivity)));
@@ -2737,7 +2646,132 @@ void HomeActivity::onThemePickerOpen() {
   });
 }
 
+void HomeActivity::startLivePicker() {
+  gPicker = LivePicker{};
+  gPicker.active = true;
+  gPicker.waitForRelease = true;
+  gPicker.savedTheme = SETTINGS.uiTheme;
+  std::snprintf(gPicker.savedFrame, sizeof(gPicker.savedFrame), "%s", HomeFrame::current());
+  HomeThemes::Entry themes[HomeThemes::MAX_THEMES];
+  const int count = livePickerThemes(themes);
+  for (int i = 0; i < count; ++i) {
+    if (themes[i].value == SETTINGS.uiTheme) gPicker.themeIndex = i;
+  }
+  minimalMenuOpen = false;
+  requestUpdate();
+}
+
+bool HomeActivity::handleLivePicker() {
+  if (!gPicker.active) return false;
+  if (gPicker.waitForRelease) {
+    // Ignore the press that opened the picker (or rebuilt Home) until it is let go.
+    if (mappedInput.getReleasedFrontButton() >= 0 || !isAnyFrontButtonPressed(mappedInput)) {
+      gPicker.waitForRelease = false;
+    }
+    return true;
+  }
+  const auto rebuild = [this] {
+    gPicker.waitForRelease = true;
+    activityManager.goHome();
+  };
+  const auto move = [&](const int delta) {
+    if (gPicker.frameStep) {
+      std::vector<std::string> frames;
+      livePickerFrames(frames);
+      const int n = static_cast<int>(frames.size());
+      gPicker.frameIndex = ((gPicker.frameIndex + delta) % n + n) % n;
+      HomeFrame::preview(frames[gPicker.frameIndex].c_str());
+    } else {
+      HomeThemes::Entry themes[HomeThemes::MAX_THEMES];
+      const int n = livePickerThemes(themes);
+      if (n <= 0) return;
+      gPicker.themeIndex = ((gPicker.themeIndex + delta) % n + n) % n;
+      SETTINGS.uiTheme = themes[gPicker.themeIndex].value;  // not saved until Done
+      UITheme::getInstance().reload();
+    }
+    rebuild();
+  };
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+      mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+    move(+1);
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+             mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+    move(-1);
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    if (!gPicker.frameStep) {
+      // On to the frames, starting from the one in use.
+      gPicker.frameStep = true;
+      std::vector<std::string> frames;
+      livePickerFrames(frames);
+      gPicker.frameIndex = 0;
+      for (int i = 0; i < static_cast<int>(frames.size()); ++i) {
+        if (frames[i] == HomeFrame::current()) gPicker.frameIndex = i;
+      }
+      requestUpdate();
+    } else {
+      // Done: keep both.
+      const std::string frame = HomeFrame::current();
+      gPicker = LivePicker{};
+      HomeThemes::apply(SETTINGS.uiTheme);
+      if (!HomeFrame::set(frame.c_str())) LOG_ERR("HOME", "Frame choice not saved");
+      activityManager.goHome();
+    }
+  } else if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    if (gPicker.frameStep) {
+      gPicker.frameStep = false;
+      HomeFrame::preview(gPicker.savedFrame);
+      rebuild();
+    } else {
+      // Cancel: put back the theme and frame from before.
+      SETTINGS.uiTheme = gPicker.savedTheme;
+      UITheme::getInstance().reload();
+      HomeFrame::preview(gPicker.savedFrame);
+      gPicker = LivePicker{};
+      activityManager.goHome();
+    }
+  }
+  return true;
+}
+
+void HomeActivity::drawLivePickerBanner() const {
+  char counter[32];
+  const char* name = "";
+  std::string frameName;
+  if (gPicker.frameStep) {
+    std::vector<std::string> frames;
+    livePickerFrames(frames);
+    const int n = static_cast<int>(frames.size());
+    const int i = std::clamp(gPicker.frameIndex, 0, std::max(0, n - 1));
+    frameName = (n == 0 || frames[i].empty()) ? std::string(tr(STR_FRAME_NONE)) : HomeFrame::displayName(frames[i]);
+    name = frameName.c_str();
+    std::snprintf(counter, sizeof(counter), "%s  %d/%d", tr(STR_FRAME), i + 1, n);
+  } else {
+    HomeThemes::Entry themes[HomeThemes::MAX_THEMES];
+    const int n = livePickerThemes(themes);
+    const int i = std::clamp(gPicker.themeIndex, 0, std::max(0, n - 1));
+    name = n > 0 ? I18N.get(themes[i].name) : "";
+    std::snprintf(counter, sizeof(counter), "%s  %d/%d", tr(STR_UI_THEME), i + 1, n);
+  }
+  // A card across the middle of the page, so it never hides behind a frame's top border.
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  const int nameLine = renderer.getLineHeight(UI_12_FONT_ID);
+  const int smallLine = renderer.getLineHeight(SMALL_FONT_ID);
+  const int w = std::min(safe.width - 24, 320);
+  const int h = smallLine + nameLine + 26;
+  const int x = safe.x + (safe.width - w) / 2;
+  const int y = safe.y + (safe.height - h) / 2;
+  renderer.fillRoundedRect(x, y, w, h, 12, Color::White);
+  renderer.drawRoundedRect(x, y, w, h, 2, 12, true);
+  const int cw = renderer.getTextWidth(SMALL_FONT_ID, counter, EpdFontFamily::REGULAR);
+  renderer.drawText(SMALL_FONT_ID, x + (w - cw) / 2, y + 9, counter, true, EpdFontFamily::REGULAR);
+  const auto fitted = renderer.truncatedText(UI_12_FONT_ID, name, w - 24, EpdFontFamily::BOLD);
+  const int nw = renderer.getTextWidth(UI_12_FONT_ID, fitted.c_str(), EpdFontFamily::BOLD);
+  renderer.drawText(UI_12_FONT_ID, x + (w - nw) / 2, y + 13 + smallLine, fitted.c_str(), true, EpdFontFamily::BOLD);
+}
+
 void HomeActivity::switchToNextTheme() {
+  gThemeHoldLatched = true;
   HomeThemes::apply(HomeThemes::next(SETTINGS.uiTheme));
   activityManager.goHome();
 }

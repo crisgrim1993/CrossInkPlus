@@ -233,8 +233,26 @@ void CatalogActivity::finishDownload(const HttpDownloader::DownloadError result)
   } else if (result == HttpDownloader::OK || result == HttpDownloader::ABORTED) {
     downloadFinished(result == HttpDownloader::ABORTED);
   } else {
-    LOG_ERR("CAT", "Download failed: %d", static_cast<int>(result));
+    LOG_ERR("CAT", "Download failed: %d (free=%u maxAlloc=%u)", static_cast<int>(result), ESP.getFreeHeap(),
+            ESP.getMaxAllocHeap());
     fail(StrId::STR_DOWNLOAD_FAILED);
+    // Say why, so a failure on the device points at its cause. A network failure also
+    // shows free memory, since a secure connection needs one large free block.
+    char reason[128];
+    switch (result) {
+      case HttpDownloader::FILE_ERROR:
+        snprintf(reason, sizeof(reason), "%s", tr(STR_DOWNLOAD_FAILED_CARD));
+        break;
+      case HttpDownloader::INSUFFICIENT_SPACE:
+        snprintf(reason, sizeof(reason), "%s", tr(STR_DOWNLOAD_FAILED_SPACE));
+        break;
+      default:
+        snprintf(reason, sizeof(reason), tr(STR_DOWNLOAD_FAILED_NETWORK_FORMAT),
+                 static_cast<unsigned>(ESP.getMaxAllocHeap() / 1024), static_cast<unsigned>(ESP.getFreeHeap() / 1024));
+        break;
+    }
+    errorMessage += ". ";
+    errorMessage += reason;
   }
 }
 

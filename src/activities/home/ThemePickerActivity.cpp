@@ -88,6 +88,13 @@ void ThemePickerActivity::onEnter() {
     }
   }
 
+  // The frame in use is always offered, even when the listing stopped at MAX_FRAMES before
+  // reaching it; otherwise going through the picker would quietly switch the frame off.
+  const std::string inUse = HomeFrame::current();
+  if (!inUse.empty() && std::find(frameFiles.begin(), frameFiles.end(), inUse) == frameFiles.end()) {
+    frameFiles.push_back(inUse);
+    std::sort(frameFiles.begin(), frameFiles.end());
+  }
   frames.reserve(frameFiles.size() + 1);
   frames.push_back({0, false, tr(STR_FRAME_NONE), {}, {}});
   for (const auto& file : frameFiles) {

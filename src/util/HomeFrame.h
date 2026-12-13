@@ -36,6 +36,9 @@ Insets insets(const GfxRenderer& renderer);
 const char* current();
 // Saves the choice; "" removes it. Returns false when the choice file cannot be written.
 bool set(const char* fileName);
+// Shows a frame (or none, for "") without saving the choice: the theme picker's live
+// preview. Pass the saved choice back to undo it, or call set() to keep it.
+void preview(const char* fileName);
 // Frame files in DIR, sorted by name (so a "01 " prefix sets the order).
 void list(std::vector<std::string>& out);
 // "03 Ovals.bmp" -> "Ovals".

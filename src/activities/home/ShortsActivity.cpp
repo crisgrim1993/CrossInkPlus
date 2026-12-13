@@ -88,7 +88,9 @@ bool ShortsActivity::pickBook(std::string& path) {
 
 bool ShortsActivity::loadPassage(const std::string& path) {
   Epub epub(path, "/.crosspoint");
-  if (!epub.load(false, true, Epub::XLocationLoadMode::Skip)) {
+  // A book never opened has no index yet: build it, as opening the book would
+  // (a few seconds the first time; it is kept for later passages and reading).
+  if (!epub.load(true, true, Epub::XLocationLoadMode::Skip)) {
     LOG_ERR("SHT", "Could not open %s", path.c_str());
     return false;
   }

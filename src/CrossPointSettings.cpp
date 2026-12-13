@@ -656,6 +656,11 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
       this->*(info.valuePtr) = value;
       return;
     }
+    if (strcmp(info.key, "uiTheme") == 0 && value >= 8 && value <= 10 && value != QUIET) {
+      // 8-10 were Cover, Quiet and Custom in pre-1.0 InkyDinky test builds; all of them become Quiet.
+      value = QUIET;
+      needsResave = true;
+    }
     if (strcmp(info.key, "fontSize") == 0 && !doc["fontSize"].isNull() && value < MIN_READER_FONT_POINT_SIZE) {
       if (doc["sdFontFamilyName"].is<const char*>() && doc["sdFontFamilyName"].as<const char*>()[0] != '\0') {
         legacySdFontSizeStep = value;

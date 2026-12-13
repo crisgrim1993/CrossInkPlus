@@ -9,14 +9,19 @@
 - Get around large libraries faster without typing. In Library, hold Left or Right to jump to the previous or next letter, author initial, series, or genre. Choose `Jump to` in the Library menu to pick a letter, then an author, series, or genre, from a list with book counts.
 - Switch themes from Home. Choose `Theme` in the Home menu to pick a UI theme and a frame, or hold Select on Home to move to the next theme. Hold Back on Home to show your next recent book on every theme.
 - Put a decorative frame around Home on any theme. Copy 528×792 black-and-white BMP frames into `/frames/` on the SD card (white is see-through; keep the artwork within 30 pixels of the edge), then pick one under Home > Theme. Every theme lays itself out inside the frame.
-- On Quiet, Left and Right switch between your three most recent books, then carry on into the icons, just like the Lyra Carousel. The centred book has a heavier outline while it is selected, dots show which book is in the middle, and Select opens it.
-- Quiet uses the Lyra Carousel's own row of icons, with the selected icon's name above it. In a narrow window, such as inside a thick frame, the row shows as many icons as fit and scrolls to keep the selected one in view, and the Carousel does the same.
-- Quiet shows the previous and next book beside the cover, drawn like the Lyra Carousel's side covers.
-- New `Quiet` theme (button devices): a plain white page with your current book's cover fitted above its title, author and progress, and the looping icon-card row below. It is meant for decorative frames, shrinking to whatever room a frame leaves. Choose it under `Settings > UI Theme` or `Home > Theme`.
+- New `Quiet` theme (button devices): a lock screen. Your book's cover fills the page, faded, with a large clock and the date over it, then the title, author, progress, time left, time read and your reading streak. There are no icons on the page: Back reads, Select opens the menu, Left and Right change book. It stays inside a frame and updates its clock every minute.
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Left/Down, or tap) for another, Right to open the book. Browsing passages never changes where you are in a book. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 
 ### Fixed
+- Plugin Hub and other downloads have about 2 KB more memory to work with: three buffers in My Words, Favourites and upload filing are now borrowed only while they are used instead of being kept for good.
+- When a download fails, the screen now says why: the SD card could not be written, it is full, or the server could not be reached (with the free memory, which a secure connection needs).
+- Changing the sort direction in Favourites opened from Home no longer replaces your saved Library sort.
+- My Words no longer saves a word twice when the dictionary headword has extra spaces or is very long.
+- Holding Select on Home moves to the next theme only once per hold, instead of racing through several themes while the button is still down.
+- Coming from a test build that used Cover, Quiet or Custom, Home now opens on Quiet instead of the default theme.
+- Going through the theme picker no longer switches your frame off when you have more frames on the card than the picker lists.
+- Shorts finds passages in books you have never opened too. The first passage from a new book takes a few seconds while the reader prepares it, as opening the book would.
 - Home content now sits centred inside a thick frame, and uses the room down to the button hints, instead of drifting off-centre when an ornament pokes in on one side.
 - The settings list reserves exactly the room it needs, instead of growing to twice that on every boot, which frees a little memory.
 - Decorative frames of any thickness now work. Home measures how far a frame's artwork reaches in from each edge and lays every theme out inside the clear area, instead of assuming 30 pixels. With a thick frame the four button hints stay at the real buttons and are drawn over the frame, so they are no longer squeezed together.
@@ -27,11 +32,10 @@
 
 ### Changed
 - Frames can use four shades of grey. Save a 528×792 frame as a 2-bit BMP and Home shows its true greys a moment after the page appears; the theme picker previews it the same way. Black-and-white frames work as before.
-- Home > Theme is now a two-step wizard: pick a theme, then a frame, each with a large preview in the middle of the screen. Quiet and Lyra Carousel are featured first. Left and Right look through the choices, Select goes on, Back goes back. Previews are small images in `/themes/previews/` on the SD card.
+- Home > Theme previews each theme for real: Home redraws in it with your own book while Left and Right look through the themes (Quiet and Lyra Carousel first), then Select moves on to the frames, shown around that theme. Done keeps both; Back steps back, or cancels without changing anything. Touch devices keep the two-step picker with preview pictures from `/themes/previews/`.
 - Home works the same on every theme. Back reads the book on screen, Select opens, Left and Right move, holding Select switches theme and holding Back moves to the next book, including on the Lyra Carousel, Lyra Extended and Quiet. Minimal and Dashboard now use these buttons too, with Library, Browse Files and Settings in their menu.
 - Every theme keeps the same three recent books, and switching theme keeps the book you were looking at.
 - Shorts has its own icon instead of sharing Favourites'.
-- On Quiet, titles that are too long for the room step down a size, and the progress line drops the time left rather than being cut off.
 
 - The dictionary's `+ My Words` hint is now `+ Words` so it fits its button.
 - My Words has its own icon in the Home menu.

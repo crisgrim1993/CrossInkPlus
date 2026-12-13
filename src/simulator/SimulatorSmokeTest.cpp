@@ -3053,6 +3053,7 @@ enum class SmokeStep : uint8_t {
   HomeGalleryShorts,
   HomeGalleryPicker,
   HomeGalleryPickerFrame,
+  HomeGalleryLivePicker,
   ThemeSettings,
   ThemeReturned,
   ThemeFresh,
@@ -3508,6 +3509,7 @@ class SimulatorSmokeTest {
   std::vector<uint8_t> releaseNotesHintStrip;
   uint32_t aboutSnapshotUptime = 0;
   unsigned homeThemePass = 0;
+  HomeActivity* liveHome = nullptr;
   unsigned homeGalleryPass = 0;
   bool homeGalleryLibraryShown = false;
   unsigned calibrationPhase = 0;
@@ -11547,8 +11549,55 @@ class SimulatorSmokeTest {
           RenderLock lock;
           captureStatusBarScreen("theme-picker-frame");
         }
-        LOG_INF("SMOKE", "Simulator smoke test passed: Home gallery captured");
-        std::_Exit(0);
+        // The live picker on button devices: Home itself previews each theme, then each frame.
+        SETTINGS.uiTheme = CrossPointSettings::UI_THEME::QUIET;
+        UITheme::getInstance().reload();
+        {
+          auto home = std::make_unique<HomeActivity>(renderer, mappedInputManager);
+          HomeActivity* raw = home.get();
+          activityManager.replaceActivity(std::move(home));
+          queueStep("Live picker", SmokeStep::HomeGalleryLivePicker, 40);
+          liveHome = raw;
+        }
+        break;
+      }
+
+      case SmokeStep::HomeGalleryLivePicker: {
+        static int stage = 0;
+        static const char* const shots[] = {"live-theme-1", "live-theme-2", "live-frame-1", "live-frame-2",
+                                            "live-cancelled"};
+        if (stage == 0 && liveHome != nullptr) {
+          RenderLock lock;
+          liveHome->startLivePicker();
+          liveHome = nullptr;
+          queueStep("Live picker", SmokeStep::HomeGalleryLivePicker, 30);
+          break;
+        }
+        {
+          RenderLock lock;
+          captureStatusBarScreen(shots[stage]);
+        }
+        if (++stage >= 5) {
+          LOG_INF("SMOKE", "Simulator smoke test passed: Home gallery captured");
+          std::_Exit(0);
+        }
+        inputScript.clear();
+        const auto tap = [&](MappedInputManager::Button button) {
+          inputScript.push_back(press(button));
+          inputScript.push_back(release(button));
+          inputScript.push_back(render("Live picker step", 40));
+        };
+        if (stage == 1) tap(MappedInputManager::Button::Right);    // next theme
+        if (stage == 2) tap(MappedInputManager::Button::Confirm);  // on to frames
+        if (stage == 3) tap(MappedInputManager::Button::Right);    // next frame
+        if (stage == 4) {
+          tap(MappedInputManager::Button::Back);  // back to themes
+          tap(MappedInputManager::Button::Back);  // cancel
+        }
+        scriptIndex = 0;
+        inputCompletionStep = SmokeStep::HomeGalleryLivePicker;
+        step = SmokeStep::ReaderInput;
+        break;
       }
 
       case SmokeStep::HomeGallery: {
