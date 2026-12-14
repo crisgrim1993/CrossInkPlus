@@ -107,6 +107,7 @@ void PassageExtractor::finishEntity() {
 void PassageExtractor::finishTag() {
   inTag = false;
   tagName[tagNameLength] = '\0';
+  if (!tagIsClosing && !strcmp(tagName, "body")) bodyStart = position;
   if (hidesContent(tagName)) skipContent = !tagIsClosing;
   if (endsParagraph(tagName)) endParagraph();
 }

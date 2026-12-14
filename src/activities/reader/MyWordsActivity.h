@@ -13,8 +13,13 @@
 
 class MyWordsActivity final : public Activity {
  public:
+  // Words: the saved word list. Lookups: every word looked up, across books
+  // (My Board > Lookup History); read-only, Confirm looks the word up again.
+  enum class Source : uint8_t { Words, Lookups };
+
   explicit MyWordsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookCachePath,
-                                 const char* dictionaryFontFamilyName = nullptr, uint8_t dictionaryFontPointSize = 0);
+                           const char* dictionaryFontFamilyName = nullptr, uint8_t dictionaryFontPointSize = 0,
+                           Source source = Source::Words);
 
   void onEnter() override;
   void onExit() override;
@@ -30,6 +35,7 @@ class MyWordsActivity final : public Activity {
   void buildWordsScreen(UiApp::ScreenType& screen);
   void reloadEntries();
 
+  Source source = Source::Words;
   std::string cachePath;
   char dictionaryFontFamilyName[64] = "";
   uint8_t dictionaryFontPointSize = 0;

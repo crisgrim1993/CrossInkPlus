@@ -33,12 +33,14 @@
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
 #include "MappedInputManager.h"
+#include "MyBoardActivity.h"
+#ifdef SIMULATOR
+#include "SavedItemsHomeActivity.h"
+#endif
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
-#include "SavedItemsHomeActivity.h"
 #include "ShortsActivity.h"
 #include "ThemePickerActivity.h"
-#include "activities/reader/MyWordsActivity.h"
 #include "activities/reader/ReaderGrayscale.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
@@ -115,10 +117,9 @@ enum class HomeMenuAction {
   Library,
   Plugins,
   ReadingStats,
-  Bookmarks,
   FileTransfer,
   Settings,
-  MyWords,
+  MyBoard,
   Favourites,
   Theme,
   Shorts,
@@ -131,9 +132,9 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  // Up to 12 entries with every optional item enabled (Continue Reading,
-  // Browse Files, Library, Favourites, Plugins, Reading Stats, Bookmarks, My
-  // Words, Shorts, File Transfer, Theme, Settings); one spare. Themes page the menu when it
+  // Up to 11 entries with every optional item enabled (Continue Reading,
+  // Browse Files, Library, Favourites, Plugins, Reading Stats, My Board,
+  // Shorts, File Transfer, Theme, Settings); two spare. Themes page the menu when it
   // overflows.
   static constexpr int kCapacity = 13;
   std::array<HomeMenuEntry, kCapacity> entries{};
@@ -290,12 +291,6 @@ bool ensureReusableCoverPath(RecentBook& book) {
   return true;
 }
 
-const char* savedItemsLabel(bool hasBookmarks, bool hasClippings) {
-  if (hasBookmarks && hasClippings) return tr(STR_BOOKMARKS_AND_CLIPPINGS);
-  if (hasClippings) return tr(STR_CLIPPINGS);
-  return tr(STR_BOOKMARKS);
-}
-
 void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadingStats, bool hasBookmarks,
                          bool hasClippings) {
   items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
@@ -308,10 +303,8 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
-  if (hasBookmarks || hasClippings) {
-    items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
-  }
-  items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
+  // Bookmarks & Clippings and My Words live on My Board.
+  items.push({tr(STR_MY_BOARD), BookmarkIcon, HomeMenuAction::MyBoard});
   items.push({tr(STR_SHORTS), UIIcon::Text, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
@@ -341,13 +334,10 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
   }
-  if (hasBookmarks || hasClippings) {
-    items.push({savedItemsLabel(hasBookmarks, hasClippings), BookmarkIcon, HomeMenuAction::Bookmarks});
-  }
   if (hasReadingStats) {
     items.push({tr(STR_READING_STATS), Chart, HomeMenuAction::ReadingStats});
   }
-  items.push({tr(STR_MY_WORDS), Words, HomeMenuAction::MyWords});
+  items.push({tr(STR_MY_BOARD), BookmarkIcon, HomeMenuAction::MyBoard});
   items.push({tr(STR_SHORTS), UIIcon::Text, HomeMenuAction::Shorts});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
@@ -1607,14 +1597,11 @@ void HomeActivity::loop() {
           case HomeMenuAction::ReadingStats:
             onReadingStatsOpen();
             break;
-          case HomeMenuAction::Bookmarks:
-            onSavedItemsOpen();
-            break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
-          case HomeMenuAction::MyWords:
-            onMyWordsOpen();
+          case HomeMenuAction::MyBoard:
+            onMyBoardOpen();
             break;
           case HomeMenuAction::Shorts:
             onShortsOpen();
@@ -1899,14 +1886,11 @@ void HomeActivity::loop() {
       case HomeMenuAction::ReadingStats:
         onReadingStatsOpen();
         break;
-      case HomeMenuAction::Bookmarks:
-        onSavedItemsOpen();
-        break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
         break;
-      case HomeMenuAction::MyWords:
-        onMyWordsOpen();
+      case HomeMenuAction::MyBoard:
+        onMyBoardOpen();
         break;
       case HomeMenuAction::Shorts:
         onShortsOpen();
@@ -2621,17 +2605,22 @@ void HomeActivity::onReadingStatsOpen() {
   }
 }
 
-void HomeActivity::onMyWordsOpen() {
-  // No book is open on Home, so lookups use the global dictionary and font,
-  // and the empty cache path keeps them out of any book's lookup history.
-  auto myWords = makeUniqueNoThrow<MyWordsActivity>(
-      renderer, mappedInput, std::string{}, SETTINGS.dictionarySdFontFamilyName, SETTINGS.dictionaryFontPointSize);
-  if (!myWords) {
-    LOG_ERR("HOME", "OOM: My Words activity (%u bytes)", static_cast<unsigned>(sizeof(MyWordsActivity)));
+#ifdef SIMULATOR
+void HomeActivity::onSavedItemsOpen() {
+  auto savedItems = makeUniqueNoThrow<SavedItemsHomeActivity>(renderer, mappedInput);
+  if (!savedItems) return;
+  startActivityForResult(std::move(savedItems), [this](const ActivityResult&) { requestUpdate(); });
+}
+#endif
+
+void HomeActivity::onMyBoardOpen() {
+  auto board = makeUniqueNoThrow<MyBoardActivity>(renderer, mappedInput);
+  if (!board) {
+    LOG_ERR("HOME", "OOM: My Board activity (%u bytes)", static_cast<unsigned>(sizeof(MyBoardActivity)));
     requestUpdate();
     return;
   }
-  startActivityForResult(std::move(myWords), [this](const ActivityResult&) { requestUpdate(); });
+  startActivityForResult(std::move(board), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void HomeActivity::onShortsOpen() {
@@ -2793,14 +2782,4 @@ void HomeActivity::switchToNextTheme() {
   gThemeHoldLatched = true;
   HomeThemes::apply(HomeThemes::next(SETTINGS.uiTheme));
   activityManager.goHome();
-}
-
-void HomeActivity::onSavedItemsOpen() {
-  auto savedItems = makeUniqueNoThrow<SavedItemsHomeActivity>(renderer, mappedInput);
-  if (!savedItems) {
-    LOG_ERR("HOME", "OOM: saved items activity (%u bytes)", static_cast<unsigned>(sizeof(SavedItemsHomeActivity)));
-    requestUpdate();
-    return;
-  }
-  startActivityForResult(std::move(savedItems), [this](const ActivityResult&) { requestUpdate(); });
 }

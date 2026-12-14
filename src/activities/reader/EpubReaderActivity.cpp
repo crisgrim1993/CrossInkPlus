@@ -2591,7 +2591,16 @@ void EpubReaderActivity::onEnter() {
       epub->getPath(), restartPageBuildSpine, restartPageBuildTarget, resumeAutoPageTurnAfterRestart);
 
   bool progressLoaded = false;
+  std::optional<EpubLinkReturnState::Position> keptPlace;
   if (APP_STATE.pendingBookmarkSpine != UINT16_MAX && APP_STATE.pendingBookmarkProgress >= 0.0f) {
+    // A visit (Shorts, Saved Passages) remembers the reader's own place first,
+    // so Back returns there and the visit never moves saved progress.
+    if (APP_STATE.pendingJumpKeepsPlace) {
+      EpubReaderUtils::Progress progress;
+      if (EpubReaderUtils::loadProgress(*epub, progress)) {
+        keptPlace = EpubLinkReturnState::Position{progress.spineIndex, progress.pageNumber};
+      }
+    }
     // Resume from a bookmark selected on the Home screen
     currentSpineIndex = APP_STATE.pendingBookmarkSpine;
     pendingSpineProgress = APP_STATE.pendingBookmarkProgress;
@@ -2605,6 +2614,7 @@ void EpubReaderActivity::onEnter() {
     APP_STATE.pendingBookmarkProgress = -1.0f;
     APP_STATE.pendingBookmarkParagraphIndex = UINT16_MAX;
     APP_STATE.pendingClippingIndex = UINT16_MAX;
+    APP_STATE.pendingJumpKeepsPlace = false;
     APP_STATE.saveToFile();
   } else {
     EpubReaderUtils::Progress progress;
@@ -2670,6 +2680,14 @@ void EpubReaderActivity::onEnter() {
   }
 
   loadLinkStack();
+  if (keptPlace && keptPlace->spineIndex < epub->getSpineItemsCount()) {
+    // Start a fresh return stack with the reader's place: Back comes home to it.
+    int depth = 0;
+    EpubLinkReturnState::push(savedPositions, depth, *keptPlace);
+    footnoteDepth.store(depth, std::memory_order_relaxed);
+    saveLinkStack();
+    LOG_INF("ERS", "Visit keeps place: spine=%d page=%d", keptPlace->spineIndex, keptPlace->pageNumber);
+  }
 
   // Load reading stats and record session start time.
   // Session count and reading time are committed on exit, or when tracking is

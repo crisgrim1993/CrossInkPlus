@@ -22,8 +22,10 @@
 namespace fui = freeink::ui;
 
 MyWordsActivity::MyWordsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string bookCachePath,
-                                 const char* dictionaryFontFamilyName, const uint8_t dictionaryFontPointSize)
+                                 const char* dictionaryFontFamilyName, const uint8_t dictionaryFontPointSize,
+                                 const Source source)
     : Activity("MyWords", renderer, mappedInput),
+      source(source),
       cachePath(std::move(bookCachePath)),
       controller(renderer, mappedInput, *this, cachePath),
       uiTarget(makeUiTarget(renderer)),
@@ -48,8 +50,10 @@ void MyWordsActivity::onEnter() {
 }
 
 void MyWordsActivity::reloadEntries() {
-  entries = MyWords::loadRecent(&totalWords);
-  snprintf(title, sizeof(title), "%s (%u)", tr(STR_MY_WORDS), static_cast<unsigned>(totalWords));
+  const bool lookups = source == Source::Lookups;
+  entries = lookups ? MyWords::loadRecentLookups(&totalWords) : MyWords::loadRecent(&totalWords);
+  snprintf(title, sizeof(title), "%s (%u)", lookups ? tr(STR_LOOKUP_HISTORY) : tr(STR_MY_WORDS),
+           static_cast<unsigned>(totalWords));
   // Subtitles are built once here, not per render: the list keeps raw
   // pointers into these strings, so both vectors must stay stable until the
   // next reload. reserve() prevents reallocation from invalidating them.
@@ -121,6 +125,7 @@ void MyWordsActivity::onExit() {
 }
 
 void MyWordsActivity::showDeleteConfirmation(const bool ignoreInitialConfirmRelease) {
+  if (source != Source::Words) return;  // lookup history is read-only here
   if (entries.empty() || selectedIndex < 0 || selectedIndex >= static_cast<int>(entries.size())) return;
 
   const std::string word = entries[selectedIndex].word;
@@ -198,7 +203,7 @@ void MyWordsActivity::loop() {
   }
 
   // Long press Confirm: open the delete confirmation at the hold threshold.
-  if (mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
+  if (source == Source::Words && mappedInput.isPressed(MappedInputManager::Button::Confirm) &&
       mappedInput.getHeldTime() >= Dictionary::LONG_PRESS_MS) {
     showDeleteConfirmation(true);
     return;
@@ -280,7 +285,9 @@ void MyWordsActivity::render(RenderLock&&) {
     const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
     const Rect textArea{safe.x + metrics.contentSidePadding, safe.y, safe.width - metrics.contentSidePadding * 2,
                         safe.height};
-    UITheme::drawCenteredWrappedTextAtCenter(renderer, textArea, UI_10_FONT_ID, midY, tr(STR_MY_WORDS_EMPTY), 3);
+    UITheme::drawCenteredWrappedTextAtCenter(
+        renderer, textArea, UI_10_FONT_ID, midY,
+        source == Source::Lookups ? tr(STR_LOOKUP_HISTORY_EMPTY) : tr(STR_MY_WORDS_EMPTY), 3);
     const auto buttonLabels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", "", "");
     GUI.drawButtonHints(renderer, buttonLabels.btn1, buttonLabels.btn2, buttonLabels.btn3, buttonLabels.btn4);
     renderer.displayBuffer(HalDisplay::FAST_REFRESH);

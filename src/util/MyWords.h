@@ -39,4 +39,22 @@ class MyWords {
   // Newest-first list of up to MAX_VISIBLE_ENTRIES words; totalCount (if
   // given) receives the number of words in the whole file.
   static std::vector<mywords::Entry> loadRecent(size_t* totalCount = nullptr);
+
+  // Global dictionary lookup history, across every book (My Board > Lookup
+  // History). Same line format as the word list; one line per lookup, newest
+  // last. Kept bounded: once it passes 2 x LOOKUPS_KEEP lines, loading it
+  // trims it back to the newest LOOKUPS_KEEP.
+  static constexpr const char* LOOKUPS_PATH = "/.crosspoint/lookups.txt";
+  static constexpr size_t LOOKUPS_KEEP = 500;
+
+  // Append a found lookup with the active book and today's date. A repeat of
+  // the previous lookup is not added again. Returns false on an SD error.
+  static bool recordLookup(const std::string& word);
+
+  // Number of saved words / recorded lookups, without keeping any in RAM.
+  static size_t count();
+  static size_t countLookups();
+
+  // Newest-first list of up to MAX_VISIBLE_ENTRIES lookups.
+  static std::vector<mywords::Entry> loadRecentLookups(size_t* totalCount = nullptr);
 };

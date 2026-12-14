@@ -32,7 +32,7 @@ namespace {
 constexpr int kSidePad = 18;                       // text inset from the page (or frame) edge
 constexpr int kHalo = 2;                           // white edge round text and icons, so they read over the faded cover
 constexpr int kIconSize = 48;                      // widget icons
-constexpr int kValueFont = LEXENDDECA_16_FONT_ID;  // widget values: the large reading font
+constexpr int kValueFont = BITTER_16_FONT_ID;  // widget values: the large reading font
 
 // The faded cover keeps one pixel in four of its ink (every other pixel of every other row).
 bool keepsInk(const int x, const int y) { return (x & 1) == 0 && (y & 1) == 0; }

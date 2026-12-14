@@ -138,14 +138,9 @@ CrossPointSettings::FONT_SIZE firstAvailableReaderFontSize() {
 }
 
 #if !CROSSINK_SCALABLE_FONTS
-int getFallbackReaderFontIdForFamily(const CrossPointSettings::FONT_FAMILY family) {
-  switch (family) {
-    case CrossPointSettings::BITTER:
-      return BITTER_10_FONT_ID;
-    case CrossPointSettings::LEXENDDECA:
-    default:
-      return LEXENDDECA_10_FONT_ID;
-  }
+int getFallbackReaderFontIdForFamily(const CrossPointSettings::FONT_FAMILY) {
+  // Bitter is the only built-in reading font on fixed-size builds.
+  return BITTER_10_FONT_ID;
 }
 
 #endif
@@ -439,7 +434,9 @@ uint8_t CrossPointSettings::legacyLineSpacingToPercent(const uint8_t legacyValue
         default:
           return 110;
       }
+#if CROSSINK_SCALABLE_FONTS
     case LEXENDDECA:
+#endif
     default:
       switch (legacyValue) {
         case TIGHT:
@@ -1548,38 +1545,19 @@ int CrossPointSettings::getBuiltInReaderFontId() const {
 #if CROSSINK_SCALABLE_FONTS
   return scalableBuiltinReaderFontId(fontFamily == BITTER ? 1 : 0, closestBuiltinReaderPointSize(readerFontPointSize));
 #else
-  const FONT_SIZE effectiveSize = getEffectiveReaderFontSize();
-
-  switch (fontFamily) {
-    case LEXENDDECA:
+  // Bitter is the only built-in reading font on fixed-size builds; a stored
+  // value from an older build (Lexend Deca) reads as Bitter too.
+  switch (getEffectiveReaderFontSize()) {
+    case TINY:
+      return BITTER_10_FONT_ID;
+    case SMALL:
+      return BITTER_12_FONT_ID;
+    case LARGE:
+      return BITTER_16_FONT_ID;
+    case MEDIUM:
     default:
-      switch (effectiveSize) {
-        case TINY:
-          return LEXENDDECA_10_FONT_ID;
-        case SMALL:
-          return LEXENDDECA_12_FONT_ID;
-        case MEDIUM:
-        default:
-          return LEXENDDECA_14_FONT_ID;
-        case LARGE:
-          return LEXENDDECA_16_FONT_ID;
-      }
-      return getFallbackReaderFontIdForFamily(LEXENDDECA);
-    case BITTER:
-      switch (effectiveSize) {
-        case TINY:
-          return BITTER_10_FONT_ID;
-        case SMALL:
-          return BITTER_12_FONT_ID;
-        case MEDIUM:
-        default:
-          return BITTER_14_FONT_ID;
-        case LARGE:
-          return BITTER_16_FONT_ID;
-      }
-      return getFallbackReaderFontIdForFamily(BITTER);
+      return BITTER_14_FONT_ID;
   }
-  return getFallbackReaderFontIdForFamily(static_cast<FONT_FAMILY>(fontFamily));
 #endif
 }
 

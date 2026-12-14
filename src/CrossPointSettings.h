@@ -199,8 +199,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     SIDE_ROTATE_FLIP,
   };
 
-  // Font family options (built-in fonts only; SD card fonts use sdFontFamilyName)
+  // Font family options (built-in fonts only; SD card fonts use sdFontFamilyName).
+  // Fixed-size builds (X3/X4) carry only Bitter, saving ~500 KB of flash; Lexend
+  // Deca is a Download Fonts pack there. A stored Lexend Deca (0) reads as Bitter.
+#if CROSSINK_SCALABLE_FONTS
   enum FONT_FAMILY { LEXENDDECA = 0, BITTER = 1, FONT_FAMILY_COUNT };
+#else
+  enum FONT_FAMILY { BITTER = 0, FONT_FAMILY_COUNT };
+#endif
   static constexpr uint8_t BUILTIN_FONT_COUNT = FONT_FAMILY_COUNT;
   // Font size options
   enum FONT_SIZE { TINY = 0, SMALL = 1, MEDIUM = 2, LARGE = 3, FONT_SIZE_COUNT };
@@ -596,7 +602,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t readerFrontButtonLeft = FRONT_HW_LEFT;
   uint8_t readerFrontButtonRight = FRONT_HW_RIGHT;
   // Reader font settings
-  uint8_t fontFamily = LEXENDDECA;
+  uint8_t fontFamily = BITTER;
   // The physical reader size selected by the user. Built-in and SD-card font
   // families resolve this to their closest available file.
   uint8_t readerFontPointSize = 14;

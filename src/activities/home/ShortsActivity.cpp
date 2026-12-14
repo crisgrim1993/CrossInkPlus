@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <chrono>
 
+#include "CrossPointState.h"
 #include "MappedInputManager.h"
 #include "RecentBooksStore.h"
 #include "components/TouchHeaderBackButton.h"
@@ -20,11 +21,13 @@
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
 #include "util/PassageExtractor.h"
+#include "util/SavedPassages.h"
 
 namespace {
 constexpr int MAX_BOOK_TRIES = 6;
 constexpr int MAX_CHAPTER_TRIES = 8;
 constexpr size_t MIN_CHAPTER_BYTES = 4000;
+constexpr float PASSAGE_PROGRESS_LEAD = 0.02f;
 
 // Feeds the extractor; returning a short write tells the EPUB reader to stop
 // decompressing once a passage has been chosen.
@@ -115,6 +118,14 @@ bool ShortsActivity::loadPassage(const std::string& path) {
     if (!extractor->found()) continue;
 
     passage = extractor->text();
+    passageSpine = static_cast<uint16_t>(spine);
+    // How far into the chapter's body the passage starts. Pulled back a little
+    // so a passage that starts near the end of a page opens on that page.
+    const size_t body = std::min(extractor->bodyOffset(), extractor->offset());
+    const float span = static_cast<float>(size > body ? size - body : 1);
+    passageProgress =
+        std::clamp(static_cast<float>(extractor->offset() - body) / span - PASSAGE_PROGRESS_LEAD, 0.0f, 1.0f);
+    saved = false;
     bookPath = path;
     bookTitle = epub.getTitle();
     bookAuthor = epub.getAuthor();
@@ -140,6 +151,33 @@ void ShortsActivity::showAnother() {
   requestUpdate();
 }
 
+void ShortsActivity::savePassage() {
+  if (state != State::Showing || saved) return;
+  savedpassages::Entry entry;
+  entry.spine = passageSpine;
+  entry.progress = passageProgress;
+  entry.path = bookPath;
+  entry.title = bookTitle;
+  entry.author = bookAuthor;
+  entry.text = passage;
+  if (SavedPassages::add(std::move(entry))) {
+    saved = true;
+  } else {
+    GUI.drawPopup(renderer, tr(STR_SHORTS_SAVE_FAILED));
+  }
+  requestUpdate();
+}
+
+void ShortsActivity::jumpToPassage() {
+  APP_STATE.pendingBookmarkSpine = passageSpine;
+  APP_STATE.pendingBookmarkProgress = passageProgress;
+  APP_STATE.pendingBookmarkParagraphIndex = UINT16_MAX;
+  APP_STATE.pendingClippingIndex = UINT16_MAX;
+  APP_STATE.pendingJumpKeepsPlace = true;
+  APP_STATE.saveToFile();
+  activityManager.goToReader(bookPath);
+}
+
 void ShortsActivity::loop() {
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const Rect header = TouchHeaderBackButton::headerRect(renderer, mappedInput, safe);
@@ -160,16 +198,18 @@ void ShortsActivity::loop() {
   int tx = 0;
   int ty = 0;
   const bool tapped = mappedInput.wasScreenTapped(tx, ty);
-  const bool openRequested =
-      mappedInput.wasReleased(MappedInputManager::Button::Right) ||
-      (tapped && ty >= safe.y + safe.height - renderer.getLineHeight(UI_10_FONT_ID) * 3);
+  const bool openRequested = mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+                             (tapped && ty >= safe.y + safe.height - renderer.getLineHeight(UI_10_FONT_ID) * 3);
   if (openRequested && state == State::Showing) {
-    activityManager.goToReader(bookPath);
+    jumpToPassage();
+    return;
+  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
+    savePassage();
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm) ||
-      mappedInput.wasReleased(MappedInputManager::Button::Down) ||
-      mappedInput.wasReleased(MappedInputManager::Button::Left) || tapped) {
+      mappedInput.wasReleased(MappedInputManager::Button::Down) || tapped) {
     showAnother();
   }
 }
@@ -222,8 +262,10 @@ void ShortsActivity::render(RenderLock&&) {
     }
   }
 
-  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SHORTS_ANOTHER), "",
-                                            state == State::Showing ? tr(STR_OPEN) : "");
+  const bool showing = state == State::Showing;
+  const char* saveLabel = !showing ? "" : (saved ? tr(STR_SHORTS_SAVED) : tr(STR_SHORTS_SAVE));
+  const auto labels = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_SHORTS_ANOTHER), saveLabel,
+                                            showing ? tr(STR_SHORTS_JUMP_TO) : "");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4, true);
   renderer.displayBuffer();
 }

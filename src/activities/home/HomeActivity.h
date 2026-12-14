@@ -119,8 +119,10 @@ class HomeActivity final : public Activity {
   void onFileTransferOpen();
   void onPluginsOpen();
   void onReadingStatsOpen();
-  void onSavedItemsOpen();
-  void onMyWordsOpen();
+  void onMyBoardOpen();
+#ifdef SIMULATOR
+  void onSavedItemsOpen();  // smoke tests open Bookmarks & Clippings directly
+#endif
   void onShortsOpen();
   void onThemePickerOpen();
   void switchToNextTheme();

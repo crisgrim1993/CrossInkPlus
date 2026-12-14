@@ -32,16 +32,18 @@
 #include "SilentRestart.h"
 #include "StatsUploadSmokeTest.h"
 #include "UpstreamFeatureSmokeTest.h"
+#include "activities/home/MyBoardActivity.h"
 #include "activities/home/ShortsActivity.h"
 #include "activities/home/ThemePickerActivity.h"
-#include "components/themes/quiet/QuietTheme.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "activities/settings/SortBooksActivity.h"
+#include "components/themes/quiet/QuietTheme.h"
 #include "util/DictionaryRegistry.h"
 #include "util/Favourites.h"
 #include "util/HomeFrame.h"
 #include "util/ImageDisplayMode.h"
 #include "util/MyWords.h"
+#include "util/SavedPassages.h"
 #include "util/WordSelectNavigator.h"
 #if CROSSINK_SCALABLE_FONTS
 #include <HalScalableFont.h>
@@ -3052,6 +3054,7 @@ enum class SmokeStep : uint8_t {
   HomeGallerySortBooks,
   HomeGalleryFiles,
   HomeGalleryShorts,
+  HomeGalleryBoard,
   HomeGalleryPicker,
   HomeGalleryPickerFrame,
   HomeGalleryLivePicker,
@@ -7051,7 +7054,7 @@ class SimulatorSmokeTest {
 #if CROSSINK_SCALABLE_FONTS
     verifyBlockFontSizes(sdFontSystem.ensureBuiltInReaderFont(renderer), "s3-scalable");
 #else
-    for (const int base : {BITTER_12_FONT_ID, LEXENDDECA_12_FONT_ID}) {
+    for (const int base : {BITTER_12_FONT_ID}) {
       if (renderer.getFontPointSize(base) != 12) fail("Bitmap body size missing");
       for (const auto pair : {std::pair<uint8_t, uint8_t>{8, 10}, {11, 10}, {13, 14}, {15, 16}, {44, 44}}) {
         const int chosen = renderer.getFontIdForSize(base, pair.first);
@@ -11524,8 +11527,70 @@ class SimulatorSmokeTest {
           RenderLock lock;
           captureStatusBarScreen("shorts");
         }
-        activityManager.replaceActivity(std::make_unique<SortBooksActivity>(renderer, mappedInputManager));
-        queueStep("Sort My Books", SmokeStep::HomeGallerySortBooks, 12);
+        // Save the passage (Left), then visit My Board and jump into the book.
+        inputScript.clear();
+        inputScript.push_back(press(MappedInputManager::Button::Left));
+        inputScript.push_back(release(MappedInputManager::Button::Left));
+        inputScript.push_back(render("Shorts saved", 10));
+        scriptIndex = 0;
+        inputCompletionStep = SmokeStep::HomeGalleryBoard;
+        step = SmokeStep::ReaderInput;
+        break;
+      }
+
+      case SmokeStep::HomeGalleryBoard: {
+        static int boardStage = 0;
+        static const char* const boardShots[] = {"shorts-saved",  "my-board", "saved-passages",
+                                                 "saved-passage", "jump-to",  "jump-back"};
+        {
+          RenderLock lock;
+          captureStatusBarScreen(boardShots[boardStage]);
+        }
+        const auto tap = [&](MappedInputManager::Button button, int frames) {
+          inputScript.push_back(press(button));
+          inputScript.push_back(release(button));
+          inputScript.push_back(render("Board step", frames));
+        };
+        inputScript.clear();
+        scriptIndex = 0;
+        inputCompletionStep = SmokeStep::HomeGalleryBoard;
+        step = SmokeStep::ReaderInput;
+        switch (boardStage++) {
+          case 0: {
+            // A few lookups from earlier reading, for Lookup History.
+            std::filesystem::create_directories("fs_/.crosspoint");
+            if (FILE* f = std::fopen("fs_/.crosspoint/lookups.txt", "w")) {
+              std::fputs("ephemeral\tThe Lighthouse Keeper\t2026-12-10\nlanguor\tSalt & Ember\t2026-12-11\n", f);
+              std::fclose(f);
+            }
+            activityManager.replaceActivity(std::make_unique<MyBoardActivity>(renderer, mappedInputManager));
+            queueStep("My Board", SmokeStep::HomeGalleryBoard, 12);
+            break;
+          }
+          case 1:
+            tap(MappedInputManager::Button::Confirm, 12);  // Passages is the first row
+            break;
+          case 2:
+            tap(MappedInputManager::Button::Confirm, 12);  // read the newest passage
+            break;
+          case 3: {
+            // The reader's own place: first page. Back from the visit must return here.
+            savedpassages::Entry passage;
+            if (SavedPassages::get(0, passage)) {
+              Epub epub(passage.path, "/.crosspoint");
+              EpubReaderUtils::saveProgress(epub, 0, 0, 1);
+            }
+            tap(MappedInputManager::Button::Confirm, 240);  // Jump to: opens the book there
+            break;
+          } break;
+          case 4:
+            tap(MappedInputManager::Button::Back, 120);  // a visit: Back returns to the reader's place
+            break;
+          default:
+            activityManager.replaceActivity(std::make_unique<SortBooksActivity>(renderer, mappedInputManager));
+            queueStep("Sort My Books", SmokeStep::HomeGallerySortBooks, 12);
+            break;
+        }
         break;
       }
 

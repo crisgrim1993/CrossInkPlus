@@ -114,10 +114,17 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 
 ### 3.1 Home Screen
 
-The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats** and **Bookmarks**/**Clippings** (when there is something to show), **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**.
+The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats**, **My Board**, **Shorts**, **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**.
 
 
-**Shorts:** choose **Shorts** in the Home menu for a short passage from a random EPUB in your library, with the book's title and author. Press **Select** (or **Left**/**Down**, or tap the screen) for another passage, or **Right** to open that book. Browsing passages never moves your place in a book. Only EPUBs are used, and the first passage can take a moment while the book is opened.
+**Shorts:** choose **Shorts** in the Home menu for a short passage from a random EPUB in your library, with the book's title and author. Press **Select** (or **Down**, or tap the screen) for another passage, **Left** (**Save**) to keep it on My Board, or **Right** (**Jump to**) to open the book on that passage. A jump is a visit: press **Back** in the reader to return to your own place in the book, which the visit does not move. (A book you have never opened simply starts at the passage.) Only EPUBs are used, and the first passage can take a moment while the book is opened.
+
+**My Board:** everything you keep while reading, in one place. The top shows your day streak, how many words you have saved and how many passages. Below it:
+
+- **Passages** — passages saved from Shorts, newest first. **Select** reads one; then **Select** (**Jump to**) opens the book there (a visit, as in Shorts), **Left** deletes it and **Right** shows the next one. Stored in `/.crosspoint/saved_passages.txt`.
+- **My Words** — your saved word list (see the dictionary guide).
+- **Lookup History** — every word you have looked up in the dictionary, across all books, with the book and date. **Select** looks a word up again. Stored in `/.crosspoint/lookups.txt` (the newest 500 to 1,000 lookups are kept).
+- **Bookmarks & Clippings** — bookmarks and clippings from every book.
 
 **Buttons on Home** are the same on every theme: **Back** reads the book on screen, **Select** opens the highlighted item (on Minimal and Dashboard it opens the menu), **Left**/**Right** move (on Minimal and Dashboard they change book), hold **Select** for the next theme and hold **Back** for the next book. Switching theme keeps the book you were looking at.
 
@@ -304,7 +311,7 @@ settings. Older saved books may need this reset before they can inherit
 individual global changes. **Delete Book Cache** does not reset these choices.
 
 - **Font Options**: Opens a submenu with the font and text spacing choices:
-  - **Font Family**: The font used for reading. "Lexend Deca" (default) and "Bitter" are built in; fonts you add to the SD card appear here too (see [Custom Fonts](#39-custom-fonts-sd-card)).
+  - **Font Family**: The font used for reading. On the X3 and X4, "Bitter" is built in (the X4 Classic, X4 Pro and Sticky also have "Lexend Deca"); fonts you add to the SD card appear here too (see [Custom Fonts](#39-custom-fonts-sd-card)). To read in Lexend Deca on an X3 or X4, download it under **Settings > Reader > Font Options > Download Fonts**.
   - **Font Size**: The sizes depend on your device and font. X3/X4 devices offer 10, 12, 14, and 16 pt. X4 Classic, X4 Pro, and Sticky use scalable fonts with every whole point size from **8-22 pt**; see [Scalable Fonts](./scalable-fonts.md). The default is 14 pt.
   - **TTF Rendering** (scalable-font devices): Fine-tune how TrueType fonts are drawn.
   - **Dictionary Font** and **Dictionary Font Size** (when a dictionary is installed): The font used in word lookups. The default is to use the reader font.
@@ -618,7 +625,7 @@ If new images are not being picked, upload them through **File Transfer** or
 
 ### 3.9 Custom Fonts (SD Card)
 
-CrossInk can load extra fonts from the SD card, beyond the built-in Lexend Deca and Bitter families. Custom fonts can cover more scripts, including CJK (Chinese, Japanese, Korean).
+InkyDinky can load extra fonts from the SD card, beyond the built-in Bitter family (and Lexend Deca on the X4 Classic, X4 Pro and Sticky). Custom fonts can cover more scripts, including CJK (Chinese, Japanese, Korean).
 
 There are three ways to install fonts:
 

@@ -68,6 +68,10 @@ class CrossPointState : public PersistableStore<CrossPointState> {
   float pendingBookmarkProgress = -1.0f;
   uint16_t pendingBookmarkParagraphIndex = UINT16_MAX;
   uint16_t pendingClippingIndex = UINT16_MAX;
+  // With a pending jump: keep the reader's own place. The reader puts the saved
+  // position on its return stack, so Back returns there and progress is not
+  // moved by the visit (Shorts and Saved Passages "Jump to").
+  bool pendingJumpKeepsPlace = false;
 
   // Set by background move task on failure; read and cleared by ActivityManager to show AlertActivity.
   // Title/body are written before the flag is set to ensure they are visible when flag is read.

@@ -148,6 +148,58 @@ bool keepRecent(const char* line, size_t len, void* p) {
   return true;
 }
 
+// Copy complete lines after the first `skip`, dropping the oldest lookups.
+struct TrimCtx {
+  HalFile* out;
+  size_t skip;
+  bool ok;
+};
+
+bool copyAfterSkip(const char* line, size_t len, void* p) {
+  auto* ctx = static_cast<TrimCtx*>(p);
+  if (ctx->skip > 0) {
+    --ctx->skip;
+    return true;
+  }
+  if (ctx->out->write(line, len) != len || ctx->out->write("\n", 1) != 1) {
+    ctx->ok = false;
+    return false;
+  }
+  return true;
+}
+
+bool trimOldest(const char* path, size_t skip) {
+  const std::string tempPath = std::string(path) + ".tmp";
+  HalFile out;
+  if (!Storage.openFileForWrite("WORDS", tempPath.c_str(), out)) return false;
+  TrimCtx ctx{&out, skip, true};
+  const bool read = forEachLine(path, &copyAfterSkip, &ctx);
+  const bool synced = ctx.ok && out.sync();
+  const bool closed = out.close();
+  if (!read || !ctx.ok || !synced || !closed || !OwnedFileSwap::publish(path, tempPath)) {
+    LOG_ERR("WORDS", "Failed to trim %s", path);
+    Storage.remove(tempPath.c_str());
+    return false;
+  }
+  return true;
+}
+
+bool countLine(const char* line, size_t len, void* p) {
+  mywords::Entry e;
+  if (mywords::parseLine(line, len, e)) ++*static_cast<size_t*>(p);
+  return true;
+}
+
+size_t countLinesLocked(const char* path) {
+  size_t total = 0;
+  if (OwnedFileSwap::recover(path)) forEachLine(path, &countLine, &total);
+  return total;
+}
+
+// Last word recorded this boot, so looking the same word up twice in a row
+// (or stepping back to it) does not fill the history with repeats.
+char lastLookup[mywords::MAX_WORD_BYTES + 1] = "";
+
 // Today's local date, or "" when the clock is not trustworthy (cold boot with
 // no RTC/Wi-Fi time) — better no date than a 1970 one.
 std::string todayIso() {
@@ -223,4 +275,53 @@ std::vector<mywords::Entry> MyWords::loadRecent(size_t* totalCount) {
   std::reverse(entries.begin(), entries.end());
   if (totalCount) *totalCount = ctx.total;
   return entries;
+}
+
+bool MyWords::recordLookup(const std::string& word) {
+  std::lock_guard<std::mutex> lock(wordsMutex);
+  const std::string clean = mywords::sanitizeField(word, mywords::MAX_WORD_BYTES);
+  if (clean.empty()) return false;
+  if (mywords::sameWord(clean, lastLookup)) return true;
+  const std::string line = mywords::formatLine(clean, activeBook, todayIso());
+  if (line.empty()) return false;
+  if (!OwnedFileSwap::recover(LOOKUPS_PATH)) return false;
+
+  Storage.ensureDirectoryExists("/.crosspoint");
+  HalFile file = Storage.open(LOOKUPS_PATH, O_WRONLY | O_CREAT | O_AT_END);
+  if (!file) {
+    LOG_ERR("WORDS", "Failed to open for append: %s", LOOKUPS_PATH);
+    return false;
+  }
+  const bool ok = file.write(line.data(), line.size()) == line.size();
+  const bool synced = ok && file.sync();
+  const bool closed = file.close();
+  if (!ok || !synced || !closed) {
+    LOG_ERR("WORDS", "Failed to append: %s", LOOKUPS_PATH);
+    return false;
+  }
+  std::strncpy(lastLookup, clean.c_str(), sizeof(lastLookup) - 1);
+  lastLookup[sizeof(lastLookup) - 1] = '\0';
+  return true;
+}
+
+std::vector<mywords::Entry> MyWords::loadRecentLookups(size_t* totalCount) {
+  std::vector<mywords::Entry> entries;
+  entries.reserve(MAX_VISIBLE_ENTRIES);
+  std::lock_guard<std::mutex> lock(wordsMutex);
+  RecentCtx ctx{&entries, 0};
+  if (OwnedFileSwap::recover(LOOKUPS_PATH)) forEachLine(LOOKUPS_PATH, &keepRecent, &ctx);
+  std::reverse(entries.begin(), entries.end());
+  if (ctx.total > LOOKUPS_KEEP * 2 && trimOldest(LOOKUPS_PATH, ctx.total - LOOKUPS_KEEP)) ctx.total = LOOKUPS_KEEP;
+  if (totalCount) *totalCount = ctx.total;
+  return entries;
+}
+
+size_t MyWords::count() {
+  std::lock_guard<std::mutex> lock(wordsMutex);
+  return countLinesLocked(FILE_PATH);
+}
+
+size_t MyWords::countLookups() {
+  std::lock_guard<std::mutex> lock(wordsMutex);
+  return countLinesLocked(LOOKUPS_PATH);
 }

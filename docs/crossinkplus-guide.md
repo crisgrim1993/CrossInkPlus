@@ -68,7 +68,7 @@ You need a dictionary on the card first (see §8).
 
 1. While reading, open the reader menu and choose **Look Up Word**, then pick a word.
 2. On the definition, press the **+ Words** button. The hint changes to **Saved**.
-3. Review your list from **Home → My Words** (or the reader menu). Each entry shows the word, the book and the date. Open one to look it up again, or delete it.
+3. Review your list from **Home → My Board → My Words** (or the reader menu). Each entry shows the word, the book and the date. Open one to look it up again, or delete it.
 
 The list is a plain tab-separated text file at `/.crosspoint/my_words.txt`, so you can edit or copy it on a computer.
 

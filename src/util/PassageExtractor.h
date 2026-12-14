@@ -26,6 +26,13 @@ class PassageExtractor {
   bool found() const { return done; }
   // NUL-terminated UTF-8; empty until found().
   const char* text() const { return passage; }
+  // Raw byte position in the chapter where the passage's paragraph starts;
+  // meaningful once found(). Divided by the chapter size it approximates how
+  // far into the chapter the passage is, which is how Shorts opens the book there.
+  size_t offset() const { return paragraphStart; }
+  // Raw byte position just after <body>: everything before it (head, styles)
+  // takes no pages, so the reader position is measured from here.
+  size_t bodyOffset() const { return bodyStart; }
 
  private:
   static constexpr size_t BUFFER = 1024;
@@ -44,6 +51,7 @@ class PassageExtractor {
 
   char paragraph[BUFFER] = {};
   size_t length = 0;
+  size_t bodyStart = 0;
   size_t paragraphStart = 0;  // raw byte position of the paragraph's first character
   bool overflow = false;
   bool pendingSpace = false;

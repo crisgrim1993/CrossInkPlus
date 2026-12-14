@@ -8,3 +8,7 @@ quiet-left = hourglass
 quiet-read = clock
 quiet-streak = flame
 quiet-finish = calendar-check
+quiet-passage = quote
+quiet-words = book-a
+quiet-lookup = search
+quiet-bookmark = bookmark

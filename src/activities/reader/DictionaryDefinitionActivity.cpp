@@ -363,6 +363,7 @@ void DictionaryDefinitionActivity::onEnter() {
   requestUpdate();
   // SD write overlaps the e-ink refresh kicked by requestUpdate() on the render task.
   LookupHistory::addWordIf(cachePath, historyWord, historyStatus, recordHistory);
+  if (recordHistory && historyStatus != LookupHistory::Status::NotFound) MyWords::recordLookup(historyWord);
 
   // Seed the back-nav chain. The initial word is the newest history entry iff it
   // was just logged (same condition addWordIf applies internally).
@@ -1317,6 +1318,7 @@ void DictionaryDefinitionActivity::loop() {
         // Chain-forward records; chain-back-nav does not.
         LookupHistory::addWordIf(cachePath, controller.getLookupWord(),
                                  DictionaryLookupController::toHistStatus(controller.getFoundStatus()), willLog);
+        if (willLog) MyWords::recordLookup(controller.getLookupWord());
         break;
       }
       case DictionaryLookupController::LookupEvent::NotFoundDismissedBack:

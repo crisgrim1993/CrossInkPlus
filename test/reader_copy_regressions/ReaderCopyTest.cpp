@@ -4,6 +4,7 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 #define LOG_ERR(...) ((void)0)
@@ -155,8 +156,15 @@ struct AppState {
   float pendingBookmarkProgress = -1;
   uint16_t pendingBookmarkParagraphIndex = UINT16_MAX;
   uint16_t pendingClippingIndex = UINT16_MAX;
+  bool pendingJumpKeepsPlace = false;
   void saveToFile() {}
 } APP_STATE;
+namespace EpubLinkReturnState {
+struct Position {
+  int spineIndex;
+  int pageNumber;
+};
+}  // namespace EpubLinkReturnState
 struct Reader {
   std::unique_ptr<Epub> epub = std::make_unique<Epub>();
   int currentSpineIndex = 0, nextPageNumber = 0, cachedSpineIndex = -1;
