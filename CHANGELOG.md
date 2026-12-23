@@ -1,6 +1,9 @@
 ## [Unreleased]
 
 ### Added
+- New `Rehab` theme, replacing Quiet's Home screen: laid out like a phone over your book's faded cover. The date sits top left and the battery top right; an analog clock widget and a reading widget (book, progress, time left, day streak) sit side by side; below them every menu item is a rounded app icon with its name, two rows of five (four across inside thick frames, so names always fit), with page dots. The four button hints sit in a dock at the bottom. Left and Right move through the icons, Select opens one, Back reads. If the clock was never set, the clock widget says to join Wi-Fi instead of showing a wrong time.
+- Lyra Carousel shows up to five books: all facing forward, the side books smaller and half tucked behind the one you are reading, with dots underneath and a white halo round the main book so it stands out from the frame.
+- `ui-audit` skill and `scripts/ui_audit.py`: runs every Home theme with every frame in the simulator, flags content drawn over a frame and unusually dark screens, and builds contact sheets for review.
 
 - This firmware is now **InkyDinky** 1.0, built on CrossInk and CrossPoint Reader. The boot and sleep screens, the About page (`InkyDinky 1.0, based on CrossInk …`), the File Transfer web pages and the File Transfer hotspot (now `InkyDinky`) carry the new name.
 - New `Quiet` sleep screen: the Quiet page (faded cover, title, author and reading widgets) inside your Home frame, without the time. Choose it under `Settings > Display > Sleep Screen`.
@@ -18,7 +21,11 @@
 - New `Shorts` on Home: a short passage from a random EPUB in your library, with the book's title and author. Press Select (or Down, or tap) for another, Left to save it to My Board, Right to jump into the book at the passage. A jump is a visit: Back in the reader returns to your own place, and the visit never moves your saved progress. Passages come from the Library index, or your recent books if the Library has not been scanned yet; other formats are skipped.
 - Keep a personal list of words you learn while reading. On a dictionary definition, press Right (`+ Words`) to save the word with the book title and date. Open `My Words` from Home or the reader menu to review your words across all books, look one up again, or delete it. The list is a plain tab-separated file at `/.crosspoint/my_words.txt`.
 
+### Removed
+- Classic, Lyra, Lyra Extended and RoundedRaff Home themes. Readers who used one now open Lyra Carousel. Four themes remain: Rehab, Lyra Carousel, Dashboard and Minimal.
+
 ### Fixed
+- A clock that lost power (showing 1 Jan 2000) no longer shows a wrong date on Home; the date is left out until the clock is set again.
 - Plugin Hub and other downloads have about 2 KB more memory to work with: three buffers in My Words, Favourites and upload filing are now borrowed only while they are used instead of being kept for good.
 - When a download fails, the screen now says why: the SD card could not be written, it is full, or the server could not be reached (with the free memory, which a secure connection needs).
 - Changing the sort direction in Favourites opened from Home no longer replaces your saved Library sort.
@@ -36,6 +43,9 @@
 - Lyra Carousel no longer lets its reading progress run into the icon row. When space is tight the percentage joins the reading time on one row, and the title can shrink to one line.
 
 ### Changed
+- Holding Read (Back) on Home opens the Library on every theme. Left and Right already change book.
+- Menus on Dashboard and Minimal shrink their rows to fit every item inside the frame, start below the status bar, and show a scroll bar when they still need a second page.
+- Shrunken covers keep their tones: when a cover is drawn smaller than its image, the reader averages each area and re-dithers it instead of turning any dark pixel black, so Carousel, Minimal and Dashboard covers are no longer dark and smudgy.
 - On the X3 and X4, Bitter is now the only built-in reading font and the default. Lexend Deca is no longer built in, which frees about 500 KB of firmware space for new features. If you read in Lexend Deca, the reader switches to Bitter; download Lexend Deca under `Settings > Reader > Font Options > Download Fonts` to keep using it. The large numbers on Quiet and My Board are now in Bitter too. The X4 Classic, X4 Pro and Sticky keep both fonts.
 - Home is quicker to move around: with a 4-tone frame the grey pass waits until you stop pressing buttons, Quiet draws its faded cover once and reuses it, and Quiet no longer redraws itself every minute (the time updates when you press a button).
 - Frames can use four shades of grey. Save a 528×792 frame as a 2-bit BMP and Home shows its true greys a moment after the page appears; the theme picker previews it the same way. Black-and-white frames work as before.

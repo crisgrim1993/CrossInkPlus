@@ -77,6 +77,7 @@ SDK.
   - `hal-and-abstractions`: HAL boundaries and platform abstraction work.
   - `heap-discipline`: memory allocation, lifetime, and fragmentation-sensitive work.
   - `scope-discipline`: keep changes narrow and avoid unrelated cleanup.
+  - `ui-audit`: hunt for visual/layout bugs across every theme, frame and key screen (run `scripts/ui_audit.py`).
   - `custom-fonts`: font generation, conversion, and SD/built-in font work.
 - Treat these as task-specific playbooks layered on top of this guide. If a skill conflicts with this file, prefer `AGENTS.md` and note the conflict.
 

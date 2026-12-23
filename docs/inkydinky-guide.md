@@ -11,10 +11,10 @@
 
 | | What it does |
 |---|---|
-| **Quiet theme** | A Home screen like a phone lock screen: your book's cover fills the page, faded, with the title, the time in the top bar, and four big widgets: progress, time left, time read and your day streak. |
-| **Frames** | Decorative borders around Home on every theme, in black and white or four shades of grey. Every theme fits itself inside the frame. 18 frames included. |
+| **Rehab theme** | A Home screen laid out like a phone, over your book's faded cover: an analog clock and a reading widget, a grid of app icons with labels, and the four buttons in a dock. |
+| **Frames** | Decorative borders around Home on every theme, in black and white or four shades of grey. Every theme fits itself inside the frame. 14 frames included. |
 | **Live theme picker** | Home itself becomes the preview: flick through themes and frames with your own book on screen. |
-| **Quiet sleep screen** | The Quiet page as your sleep screen, inside your frame. |
+| **Rehab sleep screen** | A lock-screen page (faded cover, title, reading widgets) as your sleep screen, inside your frame. |
 | **My Board** | Everything you keep while reading in one place: day streak, saved passages, your word list, every word you have looked up, bookmarks and clippings. |
 | **Shorts** | A short passage from a random book in your library. Save the ones you like; jump straight into the book at that passage without losing your place. |
 | **My Words** | Save words from the dictionary with the book and date; review and look them up again. |
@@ -48,7 +48,7 @@ Put your original `update.bin` at the top of the card, plug in USB, and run **Se
 ## 3. First five minutes
 
 1. **Pick a look:** Home → **Theme**. Left and Right show each theme with your own book; **Select** moves on to frames; **Select** again (Done) keeps both. **Back** steps back or cancels.
-2. **Try Quiet** with a frame: it is the theme InkyDinky was designed around.
+2. **Try Rehab** with a frame: the phone-style home screen InkyDinky was designed around.
 3. **Make page turns faster:** Settings → Reader → Font Options → **Text Anti-Aliasing: Off**. Each page then needs one screen refresh instead of two. Text edges are a little less smooth; turn it back on if you prefer the look.
 4. **Get a free book:** Home → **OPDS Browser** → Project Gutenberg.
 5. **Open Shorts** from Home and press **Select** a few times.
@@ -62,24 +62,24 @@ Put your original `update.bin` at the top of the card, plug in USB, and run **Se
 | Button | Does |
 |---|---|
 | **Back** | Read the book on screen |
-| **Select** | Open the highlighted item (on Minimal, Dashboard and Quiet: the menu) |
-| **Left / Right** | Move (on Minimal, Dashboard and Quiet: change book) |
+| **Select** | Open the highlighted item (on Minimal and Dashboard: the menu) |
+| **Left / Right** | Move (on Minimal and Dashboard: change book) |
 | **Hold Select** | Next theme |
-| **Hold Back** | Next recent book |
+| **Hold Back** | Library |
 
 | Theme | Look |
 |---|---|
-| **Quiet** | Faded full-page cover, title and author, four big widgets. No icons to navigate. |
-| Classic | The original button list |
-| Minimal | One big cover |
+| **Rehab** | A phone-style home screen over your book's faded cover: date and battery on top, an analog clock widget and a reading widget, every menu item as an app icon with its name (two rows; dots when there is a second page), and the four buttons in a dock at the bottom. Left/Right move, Select opens, Back reads. |
+| Lyra Carousel | Up to five books facing forward, the side ones smaller and tucked behind, a halo round the book you are reading, and an icon bar |
 | Dashboard | Cover plus reading stats |
-| Lyra | Current book on top, list underneath |
-| Lyra Extended | Three recent books across the top |
-| Lyra Carousel | A row of covers with an icon bar |
-| RoundedRaff | Rounded styling |
+| Minimal | One big cover |
 
-### Quiet
-The cover of your current book fills the page, faded so text stays readable. The time sits in the top bar, the date on the left. Under the title and author are four widgets with big icons: **Progress**, **Time Left**, **Read** (time spent in this book) and **Day streak**. Text has a white edge rather than a box, so it reads over the cover and inside even the thickest frame.
+Menus on Dashboard and Minimal fit every item inside your frame; if a menu still needs a second page, a scroll bar shows on its right.
+
+### Rehab
+Home looks like a phone's home screen, over the faded cover of the book you are reading. The **date** is top left and the **battery** top right. Two widgets sit side by side: an **analog clock** and a **reading widget** with your book, how far you are, time left and your day streak. Below them every menu item is an app icon with its name: Library, Files, Faves, Plugins, Stats, My Board, Shorts, Transfer, Theme and Settings. That is two rows of five, or four across inside thick frames so the names always fit; dots show when there is a second page. The four buttons sit in a **dock** at the bottom.
+
+**Left/Right** move through the icons, **Select** opens, **Back** reads, **hold Back** opens the Library. If the clock has never been set (or lost power), the clock widget says **Join Wi-Fi to set the time** instead of showing a wrong time; joining Wi-Fi (File Transfer) sets it.
 
 ---
 
@@ -92,7 +92,7 @@ A frame is a decorative border drawn around Home, on any theme. Each theme measu
 
 A number at the start of the name sets the order and is hidden: `03 Pearls.bmp` shows as **Pearls**.
 
-**Included:** six black-and-white originals (**Braid, Loops, Pearls, Greek Key, Lotus, Florets**) and twelve four-tone winter frames (**Holly Garland, Snowy Pines, Fair Isle, Christmas Eve, Slim Holly, Slim Pines, Nordic Band, Mini Garland, Elf Nook, Elf Lights, Elf Ladder, Elf Gift**).
+**Included:** six black-and-white originals (**Braid, Loops, Pearls, Greek Key, Lotus, Florets**) and eight four-tone winter frames (**Holly Garland, Snowy Pines, Fair Isle, Christmas Eve, Slim Holly, Slim Pines, Nordic Band, Mini Garland**).
 
 Four-tone frames appear in black and white first and gain their greys a moment later, once you stop pressing buttons.
 
@@ -106,7 +106,7 @@ Four-tone frames appear in black and white first and gain their greys a moment l
 
 ## 6. Sleep screen
 
-Settings → Display → Sleep Screen → **Wallpaper: Quiet** shows the Quiet page (cover, title, widgets) inside your frame while the X3 sleeps, without the time, since the screen does not update while asleep.
+Settings → Display → Sleep Screen → **Wallpaper: Rehab** shows a lock-screen page (cover, title, widgets) inside your frame while the X3 sleeps, without the time, since the screen does not update while asleep.
 
 ---
 

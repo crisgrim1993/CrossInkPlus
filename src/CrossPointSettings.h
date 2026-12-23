@@ -387,6 +387,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     QUIET = 8,
     UI_THEME_COUNT = 9
   };
+  // Classic, Lyra, Lyra Extended and RoundedRaff are no longer offered; a saved
+  // value from an older build opens Lyra Carousel instead.
+  static constexpr bool isRetiredTheme(const uint8_t theme) {
+    return theme == CLASSIC || theme == LYRA || theme == LYRA_3_COVERS || theme == ROUNDEDRAFF;
+  }
   enum RECENT_BOOKS_VIEW { RECENT_BOOKS_LIST = 0, RECENT_BOOKS_GRID = 1, RECENT_BOOKS_VIEW_COUNT };
 
   // Image rendering in EPUB reader
@@ -644,7 +649,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   uint8_t frontButtonLeftLong = IGNORE;
   uint8_t frontButtonRightLong = IGNORE;
   // UI Theme
-  uint8_t uiTheme = LYRA;
+  uint8_t uiTheme = LYRA_CAROUSEL;
   uint8_t swapLibraryFileBrowser = 0;
   bool supportsLibraryFileBrowserSwap() const { return uiTheme == MINIMAL || uiTheme == DASHBOARD; }
   bool isLibraryFileBrowserSwapped() const { return supportsLibraryFileBrowserSwap() && swapLibraryFileBrowser; }

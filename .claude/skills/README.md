@@ -18,6 +18,7 @@ CLAUDE.md does not carry.
 |---|---|
 | `heap-discipline` | allocating memory: new/malloc/vector/string, buffers, caches |
 | `control-flow-clarity` | writing branching logic, state flags, modes, if/else ladders |
+| `ui-audit` | changing Home themes, frames, fonts or layouts, or chasing a graphic glitch |
 | `hal-and-abstractions` | touching storage, input, display, settings, i18n, rendering |
 | `scope-discipline` | adding a feature, activity, lib, setting, or dependency |
 | `refactor-for-review` | refactoring, cleaning up, or preparing a change for PR |

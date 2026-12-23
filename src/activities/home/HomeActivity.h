@@ -27,7 +27,7 @@ class HomeActivity final : public Activity {
   // through the SD snapshot cache and are paged in on demand.
   static constexpr int kCarouselFrameCount = 1;
   // Must be >= LyraCarouselMetrics::values.homeRecentBooksCount (asserted in .cpp)
-  static constexpr int kMaxCachedBooks = 3;
+  static constexpr int kMaxCachedBooks = 5;
 
  private:
 #ifdef SIMULATOR
@@ -65,6 +65,9 @@ class HomeActivity final : public Activity {
   bool homeBookSwapLongPressHandled = false;
   bool quickActionsLongPowerHandled = false;
   int minimalMenuIndex = 0;
+  int rehabIndex = 0;  // Rehab: selected icon in the grid
+  unsigned long homeEnterMs = 0;
+  bool homeFirstDrawLogged = false;
   int minimalHomeNavIndex = -1;
   bool coverRendered = false;      // Track if cover has been rendered once
   bool coverBufferStored = false;  // Track if cover buffer is stored
@@ -74,6 +77,9 @@ class HomeActivity final : public Activity {
   // Home can be entered while Back is still held (e.g. leaving Settings with
   // Back): ignore that stale release until a fresh press is seen here.
   bool backPressSeen = false;
+  // Back was already down when Home opened (held in the reader to come Home): it must be
+  // released before a hold on Home counts.
+  bool backHeldFromBefore = false;
   OptionPopup quickActionsPopup;
   uint8_t* coverBuffer = nullptr;  // HomeActivity's own buffer for cover image
   size_t coverBufferSize = 0;      // Bytes allocated to coverBuffer

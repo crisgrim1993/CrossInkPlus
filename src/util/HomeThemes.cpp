@@ -10,23 +10,19 @@ namespace HomeThemes {
 namespace {
 using T = CrossPointSettings::UI_THEME;
 // Static table in flash: Settings > UI Theme order.
+// InkyDinky keeps four Home themes; Classic, Lyra, Lyra Extended and
+// RoundedRaff were retired (saved values map to Lyra Carousel).
 constexpr Entry ALL[] = {
-    {T::CLASSIC, StrId::STR_THEME_CLASSIC},
-    {T::MINIMAL, StrId::STR_THEME_MINIMAL},
-    {T::DASHBOARD, StrId::STR_THEME_DASHBOARD},
-    {T::LYRA, StrId::STR_THEME_LYRA},
-    {T::LYRA_3_COVERS, StrId::STR_THEME_LYRA_EXTENDED},
-    {T::LYRA_CAROUSEL, StrId::STR_THEME_LYRA_CAROUSEL},
-    {T::ROUNDEDRAFF, StrId::STR_THEME_ROUNDEDRAFF},
+    {T::QUIET, StrId::STR_THEME_QUIET},           {T::LYRA_CAROUSEL, StrId::STR_THEME_LYRA_CAROUSEL},
+    {T::DASHBOARD, StrId::STR_THEME_DASHBOARD},   {T::MINIMAL, StrId::STR_THEME_MINIMAL},
     {T::COVER_GRID, StrId::STR_THEME_COVER_GRID},
-    {T::QUIET, StrId::STR_THEME_QUIET},
 };
 static_assert(sizeof(ALL) / sizeof(ALL[0]) <= MAX_THEMES, "theme table exceeds capacity");
 
 bool isAvailable(const uint8_t theme) {
   if (theme == T::COVER_GRID) return UITheme::supportsCoverGrid();
   // Matches SettingsList: button-only themes are hidden on touch devices.
-  if (gpio.hasTouch() && (theme == T::CLASSIC || theme == T::ROUNDEDRAFF || theme == T::QUIET)) {
+  if (gpio.hasTouch() && theme == T::QUIET) {
     return false;
   }
   return true;

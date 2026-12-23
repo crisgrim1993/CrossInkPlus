@@ -29,6 +29,14 @@ char dateSeparatorChar() {
 bool formatHeaderDateImpl(char* buf, const size_t len) {
   if (!halClock.isAvailable()) return false;
   if (!SETTINGS.clockDateHasBeenSynced) return false;
+#ifndef SIMULATOR
+  // A clock chip that lost power restarts at 1 Jan 2000: show no date rather than a wrong one.
+  {
+    uint16_t year = 0;
+    uint8_t month = 0, day = 0, hour = 0, minute = 0;
+    if (!halClock.getDateTime(year, month, day, hour, minute) || year < 2025) return false;
+  }
+#endif
 #if defined(SIMULATOR) && !defined(CROSSPOINT_SIMULATOR_HAS_DATE_FORMAT)
   // Keep compatibility with older downloaded simulator libraries.
   return halClock.formatDate(buf, len, SETTINGS.clockUtcOffsetQ);

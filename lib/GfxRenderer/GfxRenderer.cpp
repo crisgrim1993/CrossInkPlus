@@ -17,9 +17,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
+#include <memory>
 
 #include "FontCacheManager.h"
 #include "GlyphBitmap.h"
+#include "Memory.h"
 
 namespace {
 
@@ -2237,6 +2240,60 @@ bool GfxRenderer::drawBitmap(const Bitmap& bitmap, const int x, const int y, con
   auto* outputRow = bitmapScratchOutputRow_;
   auto* rowBytes = bitmapScratchRowBytes_;
 
+  // Shrinking in black and white: average each screen pixel's area and re-dither,
+  // instead of painting it black whenever any source pixel is not white (which
+  // darkens and smudges covers). Same approach as drawBitmap1Bit.
+  if (isScaled && renderMode == BW && !monochromeMask) {
+    const int sourceWidth = bitmap.getWidth() - cropPixX * 2;
+    const int sourceHeight = bitmap.getHeight() - cropPixY * 2;
+    const int destWidth = static_cast<int>(std::floor((sourceWidth - 1) * scale)) + 1;
+    auto sums = makeUniqueNoThrow<uint32_t[]>(static_cast<size_t>(std::max(1, destWidth)) * 2);
+    if (sums && destWidth > 0) {
+      static constexpr uint8_t kBayer4[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+      uint32_t* ink = sums.get();  // summed blackness, 0..255 per source pixel
+      uint32_t* count = sums.get() + destWidth;
+      std::fill(ink, ink + destWidth * 2, 0u);
+      int pendingY = INT32_MIN;
+      const auto flush = [&](const int screenY) {
+        if (screenY >= 0 && screenY < getScreenHeight()) {
+          for (int dx = 0; dx < destWidth; ++dx) {
+            if (count[dx] == 0) continue;
+            const int screenX = x + dx;
+            if (screenX < 0 || screenX >= getScreenWidth()) continue;
+            const uint32_t share = ink[dx] / count[dx];
+            if (share > static_cast<uint32_t>(kBayer4[screenY & 3][screenX & 3] * 16 + 8)) {
+              drawPixel(screenX, screenY);
+            }
+          }
+        }
+        std::fill(ink, ink + destWidth * 2, 0u);
+      };
+      for (int bmpY = 0; bmpY < bitmap.getHeight(); bmpY++) {
+        if (bitmap.readNextRow(outputRow, rowBytes) != BmpReaderError::Ok) {
+          LOG_ERR("GFX", "Failed to read row %d from bitmap", bmpY);
+          return false;
+        }
+        const int rowFromTop = bitmap.isTopDown() ? bmpY : bitmap.getHeight() - 1 - bmpY;
+        if (rowFromTop < cropPixY || rowFromTop >= cropPixY + sourceHeight) continue;
+        const int screenY = y + static_cast<int>(std::floor((rowFromTop - cropPixY) * scale));
+        if (screenY != pendingY) {
+          if (pendingY != INT32_MIN) flush(pendingY);
+          pendingY = screenY;
+        }
+        for (int bmpX = cropPixX; bmpX < cropPixX + sourceWidth; bmpX++) {
+          const int dx = std::min(destWidth - 1, static_cast<int>(std::floor((bmpX - cropPixX) * scale)));
+          const uint8_t val = outputRow[bmpX / 4] >> (6 - ((bmpX * 2) % 8)) & 0x3;
+          ink[dx] += (3 - val) * 85;
+          ++count[dx];
+        }
+      }
+      if (pendingY != INT32_MIN) flush(pendingY);
+      const int renderedHeight = static_cast<int>(std::floor((sourceHeight - 1) * scale)) + 1;
+      preserveImagePolarity(x, y, destWidth, renderedHeight);
+      return true;
+    }
+  }
+
   for (int bmpY = 0; bmpY < (bitmap.getHeight() - cropPixY); bmpY++) {
     // The BMP's (0, 0) is the bottom-left corner (if the height is positive, top-left if negative).
     // Screen's (0, 0) is the top-left corner.
@@ -2317,6 +2374,57 @@ bool GfxRenderer::drawBitmap1Bit(const Bitmap& bitmap, const int x, const int y,
   }
   auto* outputRow = bitmapScratchOutputRow_;
   auto* rowBytes = bitmapScratchRowBytes_;
+
+  // Shrinking an already-dithered picture by painting a pixel black whenever any
+  // source pixel under it is black darkens and smudges it. Instead, count the black
+  // source pixels under each screen pixel and re-dither that share with a 4x4
+  // ordered pattern, so a shrunk cover keeps its tones. Two small row counters
+  // (2 x width x uint16, ~2 KB at full width) live only for this draw.
+  const int destWidth =
+      isScaled ? static_cast<int>(std::floor((bitmap.getWidth() - 1) * scale)) + 1 : bitmap.getWidth();
+  std::unique_ptr<uint16_t[]> counts =
+      (isScaled && renderMode == BW) ? makeUniqueNoThrow<uint16_t[]>(static_cast<size_t>(destWidth) * 2) : nullptr;
+  if (counts) {
+    static constexpr uint8_t kBayer4[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+    uint16_t* black = counts.get();
+    uint16_t* total = counts.get() + destWidth;
+    std::fill(black, black + destWidth * 2, 0);
+    int pendingY = INT32_MIN;
+    const auto flush = [&](const int screenY) {
+      if (screenY >= 0 && screenY < getScreenHeight()) {
+        for (int dx = 0; dx < destWidth; ++dx) {
+          if (total[dx] == 0) continue;
+          const int screenX = x + dx;
+          if (screenX < 0 || screenX >= getScreenWidth()) continue;
+          const int share = black[dx] * 256 / total[dx];  // 0..256 of the area that is black
+          if (share > kBayer4[screenY & 3][screenX & 3] * 16 + 8) drawPixel(screenX, screenY, true);
+        }
+      }
+      std::fill(black, black + destWidth * 2, 0);
+    };
+    for (int bmpY = 0; bmpY < bitmap.getHeight(); bmpY++) {
+      if (bitmap.readNextRow(outputRow, rowBytes) != BmpReaderError::Ok) {
+        LOG_ERR("GFX", "Failed to read row %d from 1-bit bitmap", bmpY);
+        return false;
+      }
+      const int bmpYOffset = bitmap.isTopDown() ? bmpY : bitmap.getHeight() - 1 - bmpY;
+      const int screenY = y + static_cast<int>(std::floor(bmpYOffset * scale));
+      if (screenY != pendingY) {
+        if (pendingY != INT32_MIN) flush(pendingY);
+        pendingY = screenY;
+      }
+      for (int bmpX = 0; bmpX < bitmap.getWidth(); bmpX++) {
+        const int dx = std::min(destWidth - 1, static_cast<int>(std::floor(bmpX * scale)));
+        const uint8_t val = outputRow[bmpX / 4] >> (6 - ((bmpX * 2) % 8)) & 0x3;
+        ++total[dx];
+        if (val < 3) ++black[dx];
+      }
+    }
+    if (pendingY != INT32_MIN) flush(pendingY);
+    const int renderedHeight = static_cast<int>(std::floor((bitmap.getHeight() - 1) * scale)) + 1;
+    preserveImagePolarity(x, y, destWidth, renderedHeight);
+    return true;
+  }
 
   for (int bmpY = 0; bmpY < bitmap.getHeight(); bmpY++) {
     // Read rows sequentially using readNextRow

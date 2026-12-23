@@ -660,6 +660,10 @@ bool CrossPointSettings::fromJson(JsonVariantConst doc, bool importingCrossPoint
       value = QUIET;
       needsResave = true;
     }
+    if (strcmp(info.key, "uiTheme") == 0 && isRetiredTheme(value)) {
+      value = LYRA_CAROUSEL;
+      needsResave = true;
+    }
     if (strcmp(info.key, "fontSize") == 0 && !doc["fontSize"].isNull() && value < MIN_READER_FONT_POINT_SIZE) {
       if (doc["sdFontFamilyName"].is<const char*>() && doc["sdFontFamilyName"].as<const char*>()[0] != '\0') {
         legacySdFontSizeStep = value;
@@ -1251,7 +1255,8 @@ bool CrossPointSettings::loadFromBinaryFile() {
       serialization::readPod(inputFile, rawTheme);
       // 8-10 were Cover, Quiet and Custom in pre-1.0 InkyDinky test builds; all of them become Quiet.
       if (rawTheme >= 8 && rawTheme <= 10) rawTheme = QUIET;
-      uiTheme = (rawTheme < UI_THEME_COUNT) ? rawTheme : static_cast<uint8_t>(LYRA);
+      uiTheme =
+          (rawTheme < UI_THEME_COUNT && !isRetiredTheme(rawTheme)) ? rawTheme : static_cast<uint8_t>(LYRA_CAROUSEL);
     }
     if (++settingsRead >= fileSettingsCount) break;
     readAndValidate(inputFile, frontButtonBack, FRONT_BUTTON_HARDWARE_COUNT);

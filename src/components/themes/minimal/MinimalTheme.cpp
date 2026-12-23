@@ -74,7 +74,6 @@ constexpr int kFileBrowserTextGap = 8;
 constexpr int kFileBrowserValueMaxWidth = 76;
 constexpr int kMenuPanelWidth = 384;
 constexpr int kMenuRowHeight = 64;
-constexpr int kMenuPanelTop = 210;
 constexpr int kMenuPanelRadius = 3;
 constexpr int kMenuSelectionTriangleWidth = 14;
 constexpr int kMenuSelectionTriangleHeight = 20;
@@ -619,18 +618,45 @@ void MinimalTheme::drawCompactFileBrowserList(const GfxRenderer& renderer, Rect 
 
 void MinimalTheme::setHomeButtonHintSelection(const int selectedIndex) { homeButtonHintSelection = selectedIndex; }
 
+namespace {
+// Menu rows shrink (down to kMenuMinRowHeight) so the whole menu fits the
+// clear area, frame included; only a menu that still cannot fit pages, and
+// then shows a scroll bar.
+constexpr int kMenuMinRowHeight = 42;
+constexpr int kMenuVerticalMargin = 12;
+constexpr int kMenuScrollBarWidth = 4;
+constexpr int kMenuScrollBarInset = 8;
+
+struct MenuLayout {
+  Rect panel;
+  int rowHeight;
+  int pageItems;
+};
+
+MenuLayout menuLayout(const GfxRenderer& renderer, const int buttonCount) {
+  auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  // Start below the status bar (time, battery) so the panel never covers it.
+  const int statusBottom = UITheme::getTopStatusBarY(renderer) + renderer.getLineHeight(SMALL_FONT_ID) + 6;
+  if (statusBottom > safe.y) {
+    safe.height = std::max(0, safe.height - (statusBottom - safe.y));
+    safe.y = statusBottom;
+  }
+  const int available = std::max(kMenuMinRowHeight, safe.height - 2 * kMenuVerticalMargin);
+  const int rowHeight = std::clamp(available / std::max(1, buttonCount), kMenuMinRowHeight, kMenuRowHeight);
+  const int pageItems = std::max(1, std::min(buttonCount, available / rowHeight));
+  const int panelW = std::min(kMenuPanelWidth, safe.width - 40);
+  const int panelH = pageItems * rowHeight + 2;
+  const int panelX = safe.x + (safe.width - panelW) / 2;
+  const int panelY = safe.y + std::max(0, (safe.height - panelH) / 2);
+  return MenuLayout{Rect{panelX, panelY, panelW, panelH}, rowHeight, pageItems};
+}
+}  // namespace
+
 Rect MinimalTheme::buttonMenuPanelRect(const GfxRenderer& renderer, const int buttonCount) {
   if (buttonCount <= 0) {
     return Rect{0, 0, 0, 0};
   }
-
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const int panelW = std::min(kMenuPanelWidth, safe.width - 80);
-  const int pageItems = std::max(1, std::min(buttonCount, (safe.height - 2) / kMenuRowHeight));
-  const int panelH = pageItems * kMenuRowHeight + 2;
-  const int panelX = safe.x + (safe.width - panelW) / 2;
-  const int panelY = std::clamp(kMenuPanelTop, safe.y, std::max(safe.y, safe.y + safe.height - panelH));
-  return Rect{panelX, panelY, panelW, panelH};
+  return menuLayout(renderer, buttonCount).panel;
 }
 
 void MinimalTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
@@ -790,28 +816,34 @@ void MinimalTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCo
     return;
   }
 
-  const Rect panel = buttonMenuPanelRect(renderer, buttonCount);
+  const MenuLayout layout = menuLayout(renderer, buttonCount);
+  const Rect panel = layout.panel;
   const int panelX = panel.x;
   const int panelY = panel.y;
   const int panelW = panel.width;
   const int panelH = panel.height;
+  const int rowH = layout.rowHeight;
   const auto scale = uiScaleSpec();
   freeink::ui::GfxRendererFrame<1> ui(renderer, scale.smallFontId, scale.bodyFontId, scale.titleFontId);
   freeink::ui::TextStyle labelText = uiThemeTokens(ui.target).bodyText;
   labelText.align = freeink::ui::TextAlign::Center;
   labelText.maxLines = 1;
+  // Clear what is under the panel (a frame's artwork, the cover) so the list reads cleanly.
+  renderer.fillRect(panelX, panelY, panelW, panelH, false);
   renderer.drawRoundedRect(panelX, panelY, panelW, panelH, 1, kMenuPanelRadius, true);
 
-  const int pageItems = std::max(1, (panelH - 2) / kMenuRowHeight);
+  const int pageItems = layout.pageItems;
   const int first = std::max(0, selectedIndex) / pageItems * pageItems;
+  const int triangleH = std::min(kMenuSelectionTriangleHeight, rowH - 16);
   for (int i = first; i < std::min(buttonCount, first + pageItems); ++i) {
-    const int rowY = panelY + 1 + (i - first) * kMenuRowHeight;
-    TouchRegistry::getInstance().add(Rect{panelX, rowY, panelW, kMenuRowHeight}, i, TouchRegistry::Item);
+    const int rowY = panelY + 1 + (i - first) * rowH;
+    TouchRegistry::getInstance().add(Rect{panelX, rowY, panelW, rowH}, i, TouchRegistry::Item);
     if (i == selectedIndex) {
       const int triangleX = panelX + kMenuSelectionTriangleInset;
-      const int triangleCenterY = rowY + kMenuRowHeight / 2;
-      const int triangleHalfH = kMenuSelectionTriangleHeight / 2;
-      const int triangleXPoints[3] = {triangleX, triangleX, triangleX + kMenuSelectionTriangleWidth};
+      const int triangleCenterY = rowY + rowH / 2;
+      const int triangleHalfH = triangleH / 2;
+      const int triangleW = kMenuSelectionTriangleWidth * triangleH / kMenuSelectionTriangleHeight;
+      const int triangleXPoints[3] = {triangleX, triangleX, triangleX + triangleW};
       const int triangleYPoints[3] = {triangleCenterY - triangleHalfH, triangleCenterY + triangleHalfH,
                                       triangleCenterY};
       renderer.fillPolygon(triangleXPoints, triangleYPoints, 3, true);
@@ -820,7 +852,18 @@ void MinimalTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int buttonCo
     const char* label = buttonLabel != nullptr ? buttonLabel(i) : "";
     if (!label) label = "";
     ui.target.text(freeink::ui::Rect{static_cast<int16_t>(panelX), static_cast<int16_t>(rowY),
-                                     static_cast<int16_t>(panelW), static_cast<int16_t>(kMenuRowHeight)},
+                                     static_cast<int16_t>(panelW), static_cast<int16_t>(rowH)},
                    label, labelText);
+  }
+
+  // More items than fit: a scroll bar on the right shows where this page sits.
+  if (pageItems < buttonCount) {
+    const int trackX = panelX + panelW - kMenuScrollBarInset - kMenuScrollBarWidth;
+    const int trackY = panelY + kMenuScrollBarInset;
+    const int trackH = panelH - 2 * kMenuScrollBarInset;
+    renderer.drawRect(trackX, trackY, kMenuScrollBarWidth, trackH, true);
+    const int thumbH = std::max(12, trackH * pageItems / buttonCount);
+    const int thumbY = trackY + (trackH - thumbH) * first / std::max(1, buttonCount - pageItems);
+    renderer.fillRect(trackX, std::min(thumbY, trackY + trackH - thumbH), kMenuScrollBarWidth, thumbH, true);
   }
 }

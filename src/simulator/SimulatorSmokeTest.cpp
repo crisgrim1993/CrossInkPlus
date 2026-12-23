@@ -2995,10 +2995,12 @@ struct ReaderMenuOrientationSmokeTest {
 
 namespace {
 
-constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::CLASSIC,       CrossPointSettings::LYRA,
-                                          CrossPointSettings::LYRA_3_COVERS, CrossPointSettings::ROUNDEDRAFF,
-                                          CrossPointSettings::LYRA_CAROUSEL, CrossPointSettings::MINIMAL,
-                                          CrossPointSettings::DASHBOARD,     CrossPointSettings::QUIET};
+// The four Home themes, plus passes that open a menu or move the selection
+// (names ending "-menu" press Select; "-dock" presses Left twice).
+constexpr uint8_t kHomeGalleryThemes[] = {CrossPointSettings::QUIET,     CrossPointSettings::QUIET,
+                                          CrossPointSettings::QUIET,     CrossPointSettings::LYRA_CAROUSEL,
+                                          CrossPointSettings::DASHBOARD, CrossPointSettings::DASHBOARD,
+                                          CrossPointSettings::MINIMAL,   CrossPointSettings::MINIMAL};
 
 enum class SmokeStep : uint8_t {
   Start,
@@ -10089,6 +10091,8 @@ class SimulatorSmokeTest {
             }
           }
           homeGalleryPass = 0;
+          // A set clock, so Rehab shows the date and the clock's hands.
+          SETTINGS.clockDateHasBeenSynced = true;
           SETTINGS.uiTheme = kHomeGalleryThemes[0];
           UITheme::getInstance().reload();
           activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
@@ -11679,8 +11683,9 @@ class SimulatorSmokeTest {
       }
 
       case SmokeStep::HomeGallery: {
-        static const char* const names[] = {"classic",       "lyra",    "lyra-extended", "roundedraff",
-                                            "lyra-carousel", "minimal", "dashboard",     "quiet"};
+        static const char* const names[] = {"rehab",     "rehab-dock",     "rehab-noclock", "lyra-carousel",
+                                            "dashboard", "dashboard-menu", "minimal",       "minimal-menu"};
+        static_assert(sizeof(names) / sizeof(names[0]) == sizeof(kHomeGalleryThemes), "gallery names");
         {
           RenderLock lock;
           const bool framed = HomeFrame::current()[0] != '\0';
@@ -11697,8 +11702,29 @@ class SimulatorSmokeTest {
           break;
         }
         SETTINGS.uiTheme = kHomeGalleryThemes[homeGalleryPass];
+        // "-noclock": a clock that was never set (or lost power), as on a reset X3.
+        SETTINGS.clockDateHasBeenSynced = std::string(names[homeGalleryPass]).find("-noclock") == std::string::npos;
         UITheme::getInstance().reload();
         activityManager.replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInputManager));
+        {
+          const std::string name = names[homeGalleryPass];
+          const bool menu = name.size() > 5 && name.compare(name.size() - 5, 5, "-menu") == 0;
+          const bool dock = name.size() > 5 && name.compare(name.size() - 5, 5, "-dock") == 0;
+          if (menu || dock) {
+            inputScript.clear();
+            inputScript.push_back(render("Home gallery settle", 40));
+            const auto button = menu ? MappedInputManager::Button::Confirm : MappedInputManager::Button::Left;
+            for (int i = 0; i < (menu ? 1 : 2); ++i) {
+              inputScript.push_back(press(button));
+              inputScript.push_back(release(button));
+              inputScript.push_back(render("Home gallery step", 12));
+            }
+            scriptIndex = 0;
+            inputCompletionStep = SmokeStep::HomeGallery;
+            step = SmokeStep::ReaderInput;
+            break;
+          }
+        }
         queueStep("Home gallery", SmokeStep::HomeGallery, 40);
         break;
       }

@@ -55,7 +55,7 @@ namespace {
 constexpr uint32_t CAROUSEL_CACHE_MAGIC = 0x43434152;  // "CCAR"
 // Cached frames contain only carousel artwork. Bump this whenever its
 // rendering changes so stale snapshots are rebuilt after OTA.
-constexpr uint16_t CAROUSEL_CACHE_VERSION = 7;
+constexpr uint16_t CAROUSEL_CACHE_VERSION = 8;  // 8: five front-facing books with a halo
 constexpr char LEGACY_CAROUSEL_CACHE_PATH[] = "/.crosspoint/home_carousel_cache.bin";
 constexpr char CAROUSEL_CACHE_TMP_PATH[] = "/.crosspoint/home_carousel_cache.tmp";
 constexpr uint32_t CAROUSEL_FRAME_MIN_FREE_AFTER_ALLOC = 64U * 1024U;
@@ -346,6 +346,43 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   return items;
 }
 
+// Rehab: every menu item is an icon in the grid, in the menu's order. The dock is
+// the four button hints, so it holds no items of its own.
+struct RehabItems {
+  QuietTheme::RehabItem grid[HomeMenuEntries::kCapacity];
+  HomeMenuAction gridActions[HomeMenuEntries::kCapacity];
+  int gridCount = 0;
+};
+
+RehabItems buildRehabItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
+  RehabItems items;
+  const auto menu = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  for (int i = 0; i < menu.size(); ++i) {
+    const auto& entry = menu[i];
+    // Phone-style short names, so labels fit under the icons.
+    const char* label = entry.label;
+    switch (entry.action) {
+      case HomeMenuAction::BrowseFiles:
+        label = tr(STR_REHAB_FILES);
+        break;
+      case HomeMenuAction::ReadingStats:
+        label = tr(STR_REHAB_STATS);
+        break;
+      case HomeMenuAction::FileTransfer:
+        label = tr(STR_REHAB_TRANSFER);
+        break;
+      case HomeMenuAction::Favourites:
+        label = tr(STR_REHAB_FAVES);
+        break;
+      default:
+        break;
+    }
+    items.grid[items.gridCount] = {label, entry.icon};
+    items.gridActions[items.gridCount++] = entry.action;
+  }
+  return items;
+}
+
 HomeMenuEntries buildSelectableHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks,
                                              bool hasClippings, bool includeContinueReading) {
   HomeMenuEntries items;
@@ -391,9 +428,9 @@ bool isDashboardTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::DASHBOARD;
 }
 
-// Quiet is a lock screen: no icons on the page, so it uses Minimal's buttons (Select opens the menu).
+// Quiet is shown as Rehab: a phone-style home screen with its own grid and dock.
 bool isQuietTheme() { return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::QUIET; }
-bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme() || isQuietTheme(); }
+bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -875,6 +912,9 @@ void HomeActivity::loadRecentCovers(int coverHeight) {
 }
 
 void HomeActivity::onEnter() {
+  // Timing for "coming back from a book is slow": logged once Home has drawn.
+  homeEnterMs = millis();
+  homeFirstDrawLogged = false;
   {
     RenderLock lock(*this);
     filenameFontSystem.ensureLoaded(renderer);
@@ -900,8 +940,9 @@ void HomeActivity::onEnter() {
   carouselCoverTouchDownWasSelected = false;
   carouselMenuTouchDownIndex = -1;
   minimalMenuOpen = false;
-  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction();
+  minimalSuppressInitialFrontRelease = usesMinimalHomeInteraction() || isQuietTheme();
   backPressSeen = false;
+  backHeldFromBefore = mappedInput.isPressed(MappedInputManager::Button::Back);
   minimalMenuIndex = 0;
   minimalHomeNavIndex = -1;
   carouselFramesReady = false;
@@ -1550,6 +1591,94 @@ void HomeActivity::loop() {
     return;
   }
 
+  if (isQuietTheme()) {
+    if (minimalSuppressInitialFrontRelease) {
+      if (mappedInput.getReleasedFrontButton() >= 0) {
+        minimalSuppressInitialFrontRelease = false;
+        return;
+      }
+      if (isAnyFrontButtonPressed(mappedInput)) return;
+      minimalSuppressInitialFrontRelease = false;
+    }
+    if (homeBookSwapLongPressHandled) {
+      if (!mappedInput.isPressed(MappedInputManager::Button::Back)) homeBookSwapLongPressHandled = false;
+      return;
+    }
+    if (themeHoldFired(mappedInput.isPressed(MappedInputManager::Button::Confirm), mappedInput.getHeldTime())) {
+      mappedInput.suppressNextConfirmRelease();
+      switchToNextTheme();
+      return;
+    }
+    // Hold Back (Read): open the Library (a Back still held from the reader does not count).
+    if (backHeldFromBefore && !mappedInput.isPressed(MappedInputManager::Button::Back)) backHeldFromBefore = false;
+    if (!backHeldFromBefore && mappedInput.isPressed(MappedInputManager::Button::Back) &&
+        mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
+      homeBookSwapLongPressHandled = true;
+      mappedInput.suppressNextBackRelease();
+      onLibraryOpen();
+      return;
+    }
+    const auto items = buildRehabItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    const int total = items.gridCount;
+    if (total <= 0) return;
+    if (rehabIndex < 0 || rehabIndex >= total) rehabIndex = 0;
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      if (!recentBooks.empty()) onContinueReading();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Left) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Up)) {
+      rehabIndex = ButtonNavigator::previousIndex(rehabIndex, total);
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Right) ||
+        mappedInput.wasReleased(MappedInputManager::Button::Down)) {
+      rehabIndex = ButtonNavigator::nextIndex(rehabIndex, total);
+      requestUpdate();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      const HomeMenuAction action = items.gridActions[rehabIndex];
+      switch (action) {
+        case HomeMenuAction::ContinueReading:
+          onContinueReading();
+          break;
+        case HomeMenuAction::BrowseFiles:
+          onFileBrowserOpen();
+          break;
+        case HomeMenuAction::Library:
+          onLibraryOpen();
+          break;
+        case HomeMenuAction::Plugins:
+          onPluginsOpen();
+          break;
+        case HomeMenuAction::ReadingStats:
+          onReadingStatsOpen();
+          break;
+        case HomeMenuAction::FileTransfer:
+          onFileTransferOpen();
+          break;
+        case HomeMenuAction::MyBoard:
+          onMyBoardOpen();
+          break;
+        case HomeMenuAction::Shorts:
+          onShortsOpen();
+          break;
+        case HomeMenuAction::Theme:
+          onThemePickerOpen();
+          break;
+        case HomeMenuAction::Favourites:
+          activityManager.goToLibrary(/*favourites=*/true);
+          break;
+        case HomeMenuAction::Settings:
+          onSettingsOpen();
+          break;
+      }
+    }
+    return;
+  }
+
   if (usesMinimalHomeInteraction()) {
     const int releasedFrontButton = mappedInput.getReleasedFrontButton();
 
@@ -1689,7 +1818,7 @@ void HomeActivity::loop() {
         break;
     }
 
-    // Hold Select: next theme. Hold Back: next book. Logical buttons, as on every other theme,
+    // Hold Select: next theme. Hold Back: Library. Logical buttons, as on every other theme,
     // so a remapped layout uses the same physical buttons everywhere. The new Home ignores the
     // still-held button's release (minimalSuppressInitialFrontRelease).
     if (themeHoldFired(mappedInput.isPressed(MappedInputManager::Button::Confirm), mappedInput.getHeldTime())) {
@@ -1698,10 +1827,14 @@ void HomeActivity::loop() {
       return;
     }
 
-    if (canStepHomeBook() && mappedInput.isPressed(MappedInputManager::Button::Back) &&
+    // Hold Back (Read): open the Library. Left/Right already change book. A Back still
+    // held from the reader (to come Home) does not count.
+    if (backHeldFromBefore && !mappedInput.isPressed(MappedInputManager::Button::Back)) backHeldFromBefore = false;
+    if (!backHeldFromBefore && mappedInput.isPressed(MappedInputManager::Button::Back) &&
         mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
       homeBookSwapLongPressHandled = true;
-      stepHomeBook(+1);
+      mappedInput.suppressNextBackRelease();
+      onLibraryOpen();
       return;
     }
 
@@ -1834,8 +1967,8 @@ void HomeActivity::loop() {
     backPressSeen = true;
   }
 
-  // Hold Select/Menu: next theme. Hold Back: next recent book (as on Minimal
-  // and Dashboard). Checked before Back's release opens the current book.
+  // Hold Select/Menu: next theme. Hold Back: Library (as on every theme).
+  // Checked before Back's release opens the current book.
   if (homeBookSwapLongPressHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Back)) {
       homeBookSwapLongPressHandled = false;
@@ -1851,11 +1984,15 @@ void HomeActivity::loop() {
     return;
   }
 
-  if (!carouselTouchOnly && canStepHomeBook() && mappedInput.isPressed(MappedInputManager::Button::Back) &&
+  // Hold Back (Read): open the Library, as on every theme. Only a press that began
+  // on Home counts: a Back held in the reader to come Home must not carry on to Library.
+  if (backHeldFromBefore && !mappedInput.isPressed(MappedInputManager::Button::Back)) backHeldFromBefore = false;
+  if (!carouselTouchOnly && !backHeldFromBefore && mappedInput.isPressed(MappedInputManager::Button::Back) &&
       mappedInput.getHeldTime() >= HOME_BOOK_SWAP_LONG_PRESS_MS) {
     homeBookSwapLongPressHandled = true;
     backPressSeen = false;
-    stepHomeBook(+1);
+    mappedInput.suppressNextBackRelease();
+    onLibraryOpen();
     return;
   }
 
@@ -2218,7 +2355,11 @@ void HomeActivity::render(RenderLock&&) {
     greyPassOnly = false;
     ReaderUtils::renderAntiAliased(renderer, [this] {
       HomeFrame::draw(renderer);
-      // Hint boxes over a thick frame stay clear of its greys.
+      // Hint boxes over a thick frame (and Rehab's dock) stay clear of its greys.
+      if (isQuietTheme() && (!lastHintLabels[0].empty() || !lastHintLabels[1].empty() || !lastHintLabels[2].empty() ||
+                             !lastHintLabels[3].empty())) {
+        QuietTheme::drawRehabDock(renderer);
+      }
       if (!lastHintLabels[0].empty() || !lastHintLabels[1].empty() || !lastHintLabels[2].empty() ||
           !lastHintLabels[3].empty()) {
         GUI.drawButtonHints(renderer, lastHintLabels[0].c_str(), lastHintLabels[1].c_str(), lastHintLabels[2].c_str(),
@@ -2263,18 +2404,25 @@ void HomeActivity::render(RenderLock&&) {
       hintsDrawn = true;
       GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
       drawLivePickerBanner();
-    } else if (hintsDrawn && HomeFrame::hintsIgnoreFrame()) {
+    } else if (hintsDrawn && (HomeFrame::hintsIgnoreFrame() || isQuietTheme())) {
+      // Rehab's dock sits behind the hints and over any frame, so both are repainted after it.
+      if (isQuietTheme()) QuietTheme::drawRehabDock(renderer);
       GUI.drawButtonHints(renderer, hintLabels[0], hintLabels[1], hintLabels[2], hintLabels[3]);
     }
     renderer.displayBuffer(initialRefreshMode);
     initialRefreshMode = HalDisplay::FAST_REFRESH;
+    if (!homeFirstDrawLogged) {
+      homeFirstDrawLogged = true;
+      LOG_INF("HOME", "Home on screen %lu ms after opening", millis() - homeEnterMs);
+    }
     // A 4-tone frame: the refresh above showed its greys as black. A second pass paints them as
     // true greys (as the reader anti-aliases text and images), but only once the buttons have
     // been still for a moment, so moving around Home is not slowed by it.
     greyPassPending = HomeFrame::hasGreys(renderer);
     greyPassDueMs = millis() + GREY_PASS_DELAY_MS;
     for (int i = 0; i < 4; ++i) {
-      lastHintLabels[i] = (hintsDrawn && HomeFrame::hintsIgnoreFrame() && hintLabels[i]) ? hintLabels[i] : "";
+      lastHintLabels[i] =
+          (hintsDrawn && (HomeFrame::hintsIgnoreFrame() || isQuietTheme()) && hintLabels[i]) ? hintLabels[i] : "";
     }
   };
 
@@ -2294,6 +2442,53 @@ void HomeActivity::render(RenderLock&&) {
     // the progress popup, rather than repeating an identical frame.
     if (!recentsLoaded && !recentsLoading && loadCoverGridThumbnails()) {
       coverGridUi->refreshCoverPaths();
+      requestUpdate();
+    }
+    return;
+  }
+
+  if (isQuietTheme()) {
+    const unsigned long drawStart = millis();
+    const auto items = buildRehabItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    const RecentBook* book = recentBooks.empty()
+                                 ? nullptr
+                                 : &recentBooks[std::clamp(selectorIndex, 0, static_cast<int>(recentBooks.size()) - 1)];
+    // The faded cover is the slow part: draw it once, keep a copy, and restore that copy
+    // for later redraws (moving through the icons) until the book changes.
+    const Rect area = QuietTheme::getHomeCoverRect(renderer);
+    coverRectX = area.x;
+    coverRectY = area.y;
+    coverRectW = area.width;
+    coverRectH = area.height;
+    const bool restored = coverBufferStored && restoreCoverBuffer();
+    if (!restored) {
+      renderer.clearScreen();
+      if (book != nullptr) QuietTheme::drawRehabWallpaper(renderer, *book);
+      // Keep the copy only once the cover image is ready, or a blank page would be reused.
+      coverBufferStored = recentsLoaded && storeCoverBuffer();
+    }
+    QuietTheme::RehabView view;
+    view.book = book;
+    view.stats = hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr;
+    view.globalStats = &globalStats;
+    view.progressPercent = currentBookProgressPercent;
+    view.grid = items.grid;
+    view.gridCount = items.gridCount;
+    view.selected = rehabIndex;
+    QuietTheme::drawRehabHome(renderer, view);
+    if (showMinimalHomeButtonHints(mappedInput)) {
+      QuietTheme::drawRehabDock(renderer);
+      const auto labels = mappedInput.mapLabels(recentBooks.empty() ? "" : tr(STR_READ), tr(STR_OPEN), tr(STR_DIR_LEFT),
+                                                tr(STR_DIR_RIGHT));
+      drawHints(labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    }
+    LOG_INF("HOME", "Rehab drawn in %lu ms (cover %s)", millis() - drawStart, restored ? "cached" : "drawn");
+    displayHomeBuffer();
+    if (!recentsLoaded && !recentsLoading) {
+      // The page-sized cover the wallpaper uses; Home redraws when it is ready.
+      recentsLoading = true;
+      loadRecentCovers(metrics.homeCoverHeight);
+      invalidateCoverCache();
       requestUpdate();
     }
     return;
