@@ -35,6 +35,7 @@
 #include "activities/home/MyBoardActivity.h"
 #include "activities/home/ShortsActivity.h"
 #include "activities/home/ThemePickerActivity.h"
+#include "activities/reader/BookInfoActivity.h"
 #include "activities/reader/MyWordsActivity.h"
 #include "activities/settings/SortBooksActivity.h"
 #include "components/themes/quiet/QuietTheme.h"
@@ -3506,6 +3507,7 @@ class SimulatorSmokeTest {
   unsigned filenameFontErrorPhase = 0;
   unsigned hyphenationPhase = 0;
   unsigned aboutPhase = 0;
+  unsigned bookInfoPhase = 0;
   unsigned aboutPass = 0;
   unsigned releaseNotesPhase = 0;
   unsigned releaseNotesWait = 0;
@@ -8718,6 +8720,37 @@ class SimulatorSmokeTest {
             notes.simulatorPage() + 1, notes.simulatorPageCount(), releaseNotesPortraitPages);
   }
 
+  // "About this book" for --book: first page, then Down to the second page
+  // when the description is long enough to have one.
+  void tickBookInfo() {
+    if (scriptIndex < inputScript.size()) {
+      runReaderInputScript();
+      return;
+    }
+    inputScript.clear();
+    scriptIndex = 0;
+    switch (bookInfoPhase++) {
+      case 0: {
+        const char* book = std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK");
+        if (!book || !Storage.exists(book)) fail("Book info fixture is missing");
+        activityManager.replaceActivity(std::make_unique<BookInfoActivity>(renderer, mappedInputManager, book));
+        inputScript.push_back(render("Book info", 4));
+        inputScript.push_back(assertActivity("BookInfo"));
+        break;
+      }
+      case 1:
+        captureStatusBarScreen("book-info-page1");
+        addTap(MappedInputManager::Button::Down);
+        inputScript.push_back(render("Book info page 2", 3));
+        break;
+      default:
+        captureStatusBarScreen("book-info-page2");
+        addTap(MappedInputManager::Button::Back);
+        LOG_INF("SMOKE", "Simulator smoke test passed: book info");
+        std::_Exit(0);
+    }
+  }
+
   void tickAbout() {
     if (scriptIndex < inputScript.size()) {
       runReaderInputScript();
@@ -9499,6 +9532,10 @@ class SimulatorSmokeTest {
     }
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_ABOUT")) {
       tickAbout();
+      return;
+    }
+    if (std::getenv("CROSSINK_SIMULATOR_SMOKE_BOOK_INFO")) {
+      tickBookInfo();
       return;
     }
     if (std::getenv("CROSSINK_SIMULATOR_SMOKE_RELEASE_NOTES")) {

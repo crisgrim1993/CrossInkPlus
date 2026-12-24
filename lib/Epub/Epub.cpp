@@ -28,6 +28,7 @@
 
 #include "Epub/ReferencePageNavigation.h"
 #include "Epub/css/CssCacheSource.h"
+#include "Epub/htmlEntities.h"
 #include "Epub/image/OptimizerCachePublish.h"
 #include "Epub/image/OptimizerIndex.h"
 #include "Epub/image/PxcHeaderSink.h"
@@ -498,7 +499,7 @@ bool Epub::findContentOpfFile(std::string* contentOpfFile) const {
 
 bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const bool writeSpineEntries,
                            const bool collectCssFiles, const bool metadataOnly, std::string* seriesIndex,
-                           SyncMetadata* syncMetadata) {
+                           SyncMetadata* syncMetadata, std::string* description) {
   std::string contentOpfFilePath;
   if (!findContentOpfFile(&contentOpfFilePath)) {
     LOG_ERR("EBP", "Could not find content.opf in zip");
@@ -515,6 +516,7 @@ bool Epub::parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, const 
 
   ContentOpfParser opfParser(getCachePath(), getBasePath(), contentOpfSize,
                              writeSpineEntries ? bookMetadataCache.get() : nullptr, collectCssFiles, metadataOnly);
+  opfParser.captureDescription(description);
   if (!opfParser.setup()) {
     LOG_ERR("EBP", "Could not setup content.opf parser");
     if (opfParser.failedForLowMemory()) {
@@ -1163,6 +1165,102 @@ bool Epub::loadMetadata(std::string& title, std::string& author, const bool allo
   if (genre) *genre = std::move(metadata.subject);
   if (authors) *authors = std::move(metadata.authors);
   return true;
+}
+
+bool Epub::loadDetails(BookDetails& details) {
+  details = {};
+  BookMetadataCache::BookMetadata metadata;
+  std::string raw;
+  if (!parseContentOpf(metadata, /*writeSpineEntries=*/false, /*collectCssFiles=*/false, /*metadataOnly=*/true,
+                       &details.seriesIndex, nullptr, &raw)) {
+    LOG_ERR("EBP", "Could not read book details");
+    return false;
+  }
+  details.title = std::move(metadata.title);
+  details.author = std::move(metadata.author);
+  details.series = std::move(metadata.series);
+  details.language = std::move(metadata.language);
+  details.subject = std::move(metadata.subject);
+  details.description = descriptionToPlainText(raw);
+  return true;
+}
+
+std::string Epub::descriptionToPlainText(const std::string& raw) {
+  // Blurbs arrive as plain text, as escaped HTML ("&lt;p&gt;..." which expat
+  // has already turned into "<p>..."), or doubly escaped ("&amp;nbsp;").
+  // Block tags become paragraph breaks; every other tag is dropped.
+  std::string out;
+  out.reserve(raw.size());
+  auto newline = [&out]() {
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (!out.empty() && out.back() != '\n') out.push_back('\n');
+  };
+  for (size_t i = 0; i < raw.size();) {
+    const char c = raw[i];
+    if (c == '<') {
+      const size_t close = raw.find('>', i + 1);
+      if (close == std::string::npos) break;  // truncated mid-tag
+      size_t n = i + 1;
+      if (n < close && raw[n] == '/') ++n;
+      size_t e = n;
+      while (e < close && std::isalnum(static_cast<unsigned char>(raw[e]))) ++e;
+      std::string tag = raw.substr(n, e - n);
+      for (auto& ch : tag) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+      if (tag == "p" || tag == "br" || tag == "div" || tag == "li" || tag == "h1" || tag == "h2" || tag == "h3" ||
+          tag == "h4" || tag == "blockquote") {
+        newline();
+      }
+      i = close + 1;
+      continue;
+    }
+    if (c == '&') {
+      const size_t semi = raw.find(';', i + 1);
+      if (semi != std::string::npos && semi - i <= 10) {
+        const char* value = lookupHtmlEntity(raw.c_str() + i, semi - i + 1);
+        if (value) {
+          out.append(strcmp(value, "\xC2\xA0") == 0 ? " " : value);
+          i = semi + 1;
+          continue;
+        }
+        if (raw[i + 1] == '#') {
+          const bool hex = semi > i + 2 && (raw[i + 2] == 'x' || raw[i + 2] == 'X');
+          const unsigned long cp = std::strtoul(raw.c_str() + i + (hex ? 3 : 2), nullptr, hex ? 16 : 10);
+          if (cp > 0 && cp < 0x110000) {
+            char buf[5] = {};
+            if (cp < 0x80) {
+              buf[0] = static_cast<char>(cp);
+            } else if (cp < 0x800) {
+              buf[0] = static_cast<char>(0xC0 | (cp >> 6));
+              buf[1] = static_cast<char>(0x80 | (cp & 0x3F));
+            } else if (cp < 0x10000) {
+              buf[0] = static_cast<char>(0xE0 | (cp >> 12));
+              buf[1] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+              buf[2] = static_cast<char>(0x80 | (cp & 0x3F));
+            } else {
+              buf[0] = static_cast<char>(0xF0 | (cp >> 18));
+              buf[1] = static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+              buf[2] = static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+              buf[3] = static_cast<char>(0x80 | (cp & 0x3F));
+            }
+            out.append(cp == 0xA0 ? " " : buf);
+            i = semi + 1;
+            continue;
+          }
+        }
+      }
+    }
+    if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+      if (!out.empty() && out.back() != ' ' && out.back() != '\n') out.push_back(' ');
+      ++i;
+      continue;
+    }
+    out.push_back(c);
+    ++i;
+  }
+  while (!out.empty() && (out.back() == ' ' || out.back() == '\n')) out.pop_back();
+  size_t lead = 0;
+  while (lead < out.size() && (out[lead] == ' ' || out[lead] == '\n')) ++lead;
+  return utf8ComposeNfc(out.substr(lead));
 }
 
 bool Epub::loadSyncMetadata(SyncMetadata& metadata) {

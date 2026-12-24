@@ -21,6 +21,7 @@ class ContentOpfParser final : public Print {
     IN_BOOK_LANGUAGE,
     IN_BOOK_IDENTIFIER,
     IN_BOOK_SUBJECT,
+    IN_BOOK_DESCRIPTION,
     IN_BOOK_COLLECTION,
     IN_BOOK_COLLECTION_TYPE,
     IN_BOOK_COLLECTION_POSITION,
@@ -69,6 +70,11 @@ class ContentOpfParser final : public Print {
   std::string identifierText;
   uint8_t identifierKind = 0;
   bool subjectTruncated = false;
+  // <dc:description> is only kept when a caller asks (Book info screen), so
+  // ordinary opens and Library indexing never hold the blurb in RAM.
+  std::string* descriptionOut = nullptr;
+  bool descriptionSpacePending = false;
+  bool descriptionTruncated = false;
   bool seriesTruncated = false;
   bool collectionTypeTruncated = false;
   bool collectionPositionTruncated = false;
@@ -177,6 +183,9 @@ class ContentOpfParser final : public Print {
 
   bool setup();
   bool failedForLowMemory() const { return lowMemoryFailure; }
+  // Collect the first <dc:description> (raw, tags included, capped) into `out`.
+  void captureDescription(std::string* out) { descriptionOut = out; }
+  static constexpr size_t MAX_DESCRIPTION_TEXT = 4096;
 
   size_t write(uint8_t) override;
   size_t write(const uint8_t* buffer, size_t size) override;

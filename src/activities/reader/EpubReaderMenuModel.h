@@ -36,6 +36,7 @@ enum class EpubReaderMenuAction : uint8_t {
   STATUS_BAR_SETTINGS,
   RESET_BOOK_READER_SETTINGS,
   MY_WORDS,
+  ABOUT_BOOK,
 };
 
 enum class ReaderDrawerTab : uint8_t { Font = 0, Layout = 1, More = 2, Location = 3, Settings = 4, Count };
@@ -159,6 +160,7 @@ enum class ReaderDrawerCatalogItem : uint8_t {
   SendNearbyBook,
   BookWordHoldAction,
   MyWords,
+  AboutBook,
 };
 
 struct ReaderDrawerAvailability {
@@ -212,6 +214,7 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   layout.add(ReaderDrawerCatalogItem::EmbeddedStyle);
 
   auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
+  more.add(ReaderDrawerCatalogItem::AboutBook);
   if (available.hasDictionary) {
     more.add(ReaderDrawerCatalogItem::Lookup);
     more.add(ReaderDrawerCatalogItem::LookupHistory);

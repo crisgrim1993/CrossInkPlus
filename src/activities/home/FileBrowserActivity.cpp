@@ -28,6 +28,7 @@
 #include "MappedInputManager.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/network/StatsUploadActivity.h"
+#include "activities/reader/BookInfoActivity.h"
 #include "activities/reader/EpubReaderActivity.h"
 #include "activities/settings/SettingsActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -645,6 +646,7 @@ void FileBrowserActivity::showDirectoryActionMenu(const std::string& entry, bool
                              case FileBrowserAction::SendNearby:
                              case FileBrowserAction::Rename:
                              case FileBrowserAction::ToggleFavourite:
+                             case FileBrowserAction::AboutBook:
                                return;
                            }
                          });
@@ -824,6 +826,15 @@ void FileBrowserActivity::showFileActionMenu(const std::string& entry, bool igno
           case FileBrowserAction::Rename:
             startRenameFile(fullPath, entry);
             return;
+          case FileBrowserAction::AboutBook: {
+            auto info = makeUniqueNoThrow<BookInfoActivity>(renderer, mappedInput, fullPath);
+            if (!info) {
+              LOG_ERR("FileBrowser", "OOM: About this book");
+              return;
+            }
+            startActivityForResult(std::move(info), [this](const ActivityResult&) { requestUpdate(); });
+            return;
+          }
           case FileBrowserAction::ToggleFavourite:
             BookActions::toggleFavourite(renderer, fullPath);
             requestUpdate(true);

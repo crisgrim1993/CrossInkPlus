@@ -26,6 +26,7 @@
 #include "activities/home/FileBrowserActionActivity.h"
 #include "activities/home/RecentBookProgress.h"
 #include "activities/library/LibrarySettingsActivity.h"
+#include "activities/reader/BookInfoActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -2140,6 +2141,10 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                    return;
                  case FileBrowserAction::SendNearby:
                    activityManager.goToNearbyBookSend(book.path, false);
+                   return;
+                 case FileBrowserAction::AboutBook:
+                   openDialog(makeUniqueNoThrow<BookInfoActivity>(renderer, mappedInput, book.path),
+                              [this](const ActivityResult&) { requestUpdate(); });
                    return;
                  case FileBrowserAction::PinFavorite:
                  case FileBrowserAction::UnpinFavorite:

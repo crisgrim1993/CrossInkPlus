@@ -27,6 +27,17 @@ class Epub {
   };
   bool loadSyncMetadata(SyncMetadata& metadata);
 
+  // Everything the "About this book" screen shows, read straight from the
+  // package metadata (stops at </metadata>; needs no load() and no cache).
+  // `description` is the blurb as plain text: tags removed, entities decoded,
+  // paragraphs kept as '\n'. Empty when the book has none.
+  struct BookDetails {
+    std::string title, author, series, seriesIndex, language, subject, description;
+  };
+  bool loadDetails(BookDetails& details);
+  // Turns an (often HTML-escaped) OPF description into readable plain text.
+  static std::string descriptionToPlainText(const std::string& raw);
+
  private:
   mutable std::unique_ptr<freeink::content::ContentDecryptor> decryptor;
   bool openProtection() const;
@@ -119,7 +130,7 @@ class Epub {
   bool findContentOpfFile(std::string* contentOpfFile) const;
   bool parseContentOpf(BookMetadataCache::BookMetadata& bookMetadata, bool writeSpineEntries = true,
                        bool collectCssFiles = true, bool metadataOnly = false, std::string* seriesIndex = nullptr,
-                       SyncMetadata* syncMetadata = nullptr);
+                       SyncMetadata* syncMetadata = nullptr, std::string* description = nullptr);
   bool parseTocNcxFile() const;
   bool parseTocNavFile() const;
   CssParseStatus parseCssFiles(bool forceRebuild = false) const;

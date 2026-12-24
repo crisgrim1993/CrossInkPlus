@@ -1,6 +1,7 @@
 ## [Unreleased]
 
 ### Added
+- `About this book`: see an EPUB's description (the blurb inside the book) with its title, author, series, language and how far you have read, plus the cover once one has been made. Open it by holding Select on a book in Library or Browse Files, or from the reader menu (More). Up/Down page through long descriptions.
 - New `Rehab` theme, replacing Quiet's Home screen: laid out like a phone over your book's faded cover. The date sits top left and the battery top right; an analog clock widget and a reading widget (book, progress, time left, day streak) sit side by side; below them every menu item is a rounded app icon with its name, two rows of five (four across inside thick frames, so names always fit), with page dots. The four button hints sit in a dock at the bottom. Left and Right move through the icons, Select opens one, Back reads. If the clock was never set, the clock widget says to join Wi-Fi instead of showing a wrong time.
 - Lyra Carousel shows up to five books: all facing forward, the side books smaller and half tucked behind the one you are reading, with dots underneath and a white halo round the main book so it stands out from the frame.
 - `ui-audit` skill and `scripts/ui_audit.py`: runs every Home theme with every frame in the simulator, flags content drawn over a frame and unusually dark screens, and builds contact sheets for review.

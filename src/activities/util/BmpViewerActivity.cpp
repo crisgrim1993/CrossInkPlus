@@ -443,6 +443,7 @@ void BmpViewerActivity::showContextMenu() {
                              case FileBrowserAction::ResetReaderSettings:
                              case FileBrowserAction::Rename:
                              case FileBrowserAction::ToggleFavourite:
+                             case FileBrowserAction::AboutBook:
                                return;
                            }
                          });

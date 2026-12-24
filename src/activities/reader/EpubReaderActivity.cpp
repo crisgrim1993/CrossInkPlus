@@ -40,6 +40,7 @@
 #include "../settings/DictionarySelectActivity.h"
 #include "../settings/KOReaderSettingsActivity.h"
 #include "BookFontSystem.h"
+#include "BookInfoActivity.h"
 #include "BookStatsActivity.h"
 #include "BookStatsTracking.h"
 #include "ClipSelectionActivity.h"
@@ -1513,7 +1514,7 @@ BookReaderSettingsData loadBookReaderSettingsFile(const std::string& cachePath,
                                : version == PRE_PUBLISHER_FONTS_READER_SETTINGS_FILE_VERSION   ? (1U << 21) - 1
                                : version == PRE_TEXT_DARKNESS_READER_SETTINGS_FILE_VERSION     ? (1U << 22) - 1
                                : version == PRE_TWO_TONE_AA_READER_SETTINGS_FILE_VERSION       ? (1U << 23) - 1
-                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION ? (1U << 24) - 1
+                               : version == PRE_RULED_LINES_READER_SETTINGS_FILE_VERSION       ? (1U << 24) - 1
                                                                                          : ALL_READER_SETTING_OVERRIDES;
     ok = readU32(file, overrideMask) && (overrideMask & ~validMask) == 0;
     if (version == PRE_IMAGE_GRAYSCALE_READER_SETTINGS_FILE_VERSION) {
@@ -4460,6 +4461,23 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       pauseReadingPaceTimer("my_words");
       startActivityForResult(std::move(myWords), [this, returnToReaderMenu](const ActivityResult&) {
         resumeReadingPaceTimer("my_words_return");
+        if (returnToReaderMenu)
+          openReaderMenu();
+        else
+          requestUpdate();
+      });
+      break;
+    }
+    case EpubReaderMenuAction::ABOUT_BOOK: {
+      auto info = makeUniqueNoThrow<BookInfoActivity>(renderer, mappedInput, epub->getPath(), epub);
+      if (!info) {
+        LOG_ERR("ERS", "OOM: About this book (%u bytes)", static_cast<unsigned>(sizeof(BookInfoActivity)));
+        requestUpdate();
+        break;
+      }
+      pauseReadingPaceTimer("about_book");
+      startActivityForResult(std::move(info), [this, returnToReaderMenu](const ActivityResult&) {
+        resumeReadingPaceTimer("about_book_return");
         if (returnToReaderMenu)
           openReaderMenu();
         else

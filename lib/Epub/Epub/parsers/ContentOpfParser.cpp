@@ -68,9 +68,9 @@ constexpr size_t MAX_METADATA_TEXT = 512;
 // split one text node into several write() calls, notably around entity
 // references, and title/author must read the same either way.
 void appendMetadataText(std::string& out, const XML_Char* text, const int len, bool& spacePending, bool& truncated,
-                        bool* separatorPending = nullptr) {
+                        bool* separatorPending = nullptr, const size_t maxLen = MAX_METADATA_TEXT) {
   if (truncated) return;
-  if (out.size() >= MAX_METADATA_TEXT) {
+  if (out.size() >= maxLen) {
     out.resize(static_cast<size_t>(utf8SafeTruncateBuffer(out.data(), static_cast<int>(out.size()))));
     truncated = true;
     return;
@@ -89,8 +89,8 @@ void appendMetadataText(std::string& out, const XML_Char* text, const int len, b
     const bool useSeparator = separatorPending != nullptr && *separatorPending;
     const bool useSpace = !useSeparator && spacePending && !out.empty();
     const size_t prefixLen = useSeparator ? 2 : (useSpace ? 1 : 0);
-    if (out.size() + prefixLen + 1 > MAX_METADATA_TEXT) {
-      LOG_DBG("COF", "Metadata text exceeds %u bytes; truncating", static_cast<unsigned>(MAX_METADATA_TEXT));
+    if (out.size() + prefixLen + 1 > maxLen) {
+      LOG_DBG("COF", "Metadata text exceeds %u bytes; truncating", static_cast<unsigned>(maxLen));
       out.resize(static_cast<size_t>(utf8SafeTruncateBuffer(out.data(), static_cast<int>(out.size()))));
       truncated = true;
       return;
@@ -412,6 +412,14 @@ void XMLCALL ContentOpfParser::startElement(void* userData, const XML_Char* name
     return;
   }
 
+  if (self->state == IN_METADATA && self->descriptionOut && self->descriptionOut->empty() &&
+      isDcElement(name, "description")) {
+    self->state = IN_BOOK_DESCRIPTION;
+    self->descriptionSpacePending = false;
+    self->descriptionTruncated = false;
+    return;
+  }
+
   if (self->state == IN_METADATA && isDcElement(name, "subject")) {
     // Subjects are free-form tags; keep the first one as the Library genre.
     if (self->subject.empty()) {
@@ -688,6 +696,11 @@ void XMLCALL ContentOpfParser::characterData(void* userData, const XML_Char* s, 
     appendMetadataText(self->language, s, len, self->metadataSpacePending, self->languageTruncated);
     return;
   }
+  if (self->state == IN_BOOK_DESCRIPTION) {
+    appendMetadataText(*self->descriptionOut, s, len, self->descriptionSpacePending, self->descriptionTruncated,
+                       nullptr, MAX_DESCRIPTION_TEXT);
+    return;
+  }
   if (self->state == IN_BOOK_SUBJECT) {
     appendMetadataText(self->subject, s, len, self->metadataSpacePending, self->subjectTruncated);
     return;
@@ -774,6 +787,10 @@ void XMLCALL ContentOpfParser::endElement(void* userData, const XML_Char* name) 
     return;
   }
   if (self->state == IN_BOOK_LANGUAGE && isDcElement(name, "language")) {
+    self->state = IN_METADATA;
+    return;
+  }
+  if (self->state == IN_BOOK_DESCRIPTION && isDcElement(name, "description")) {
     self->state = IN_METADATA;
     return;
   }

@@ -496,6 +496,8 @@ def run_smoke(args: argparse.Namespace) -> int:
             env["CROSSINK_SIMULATOR_SMOKE_CLIPPING_METADATA"] = "1"
         if args.about:
             env["CROSSINK_SIMULATOR_SMOKE_ABOUT"] = "1"
+        if args.book_info:
+            env["CROSSINK_SIMULATOR_SMOKE_BOOK_INFO"] = "1"
         if args.release_notes:
             env["CROSSINK_SIMULATOR_SMOKE_RELEASE_NOTES"] = "1"
         if args.about_captures:
@@ -714,6 +716,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--support-export", action="store_true", help="Check support export privacy, scopes, cancellation and failure preservation")
     parser.add_argument("--bookmarks", action="store_true", help="Check long bookmark lists from Home and the reader, scrolling, deletion and jumps; captures via --about-captures")
     parser.add_argument("--clipping-metadata", action="store_true", help="Check finished-book metadata migration, blank saved-book recovery and filename fallback; captures via --about-captures")
+    parser.add_argument("--book-info", action="store_true", help="Show About this book for --book (title block, description, paging); captures via --about-captures")
     parser.add_argument("--about", action="store_true", help="Check About navigation, paging and read-only snapshots across scales/orientations")
     parser.add_argument("--release-notes", action="store_true", help="Check the one-time What's New screen (Download, Update, touch Later vs swipe, landscape hints) and the Settings Release Notes entry; captures via --about-captures")
     parser.add_argument("--about-captures", help="Directory for About framebuffer captures (PGM)")

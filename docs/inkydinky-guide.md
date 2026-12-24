@@ -187,6 +187,7 @@ The X3's hotspot has a **WPA2 password**, shown on screen and in the QR code, so
 
 - In **Library**, **hold Left or Right** to jump to the previous or next letter, author initial, series or genre.
 - **Menu → Jump to** → pick a letter, then an author, series or genre from a list with book counts. Books with several authors appear under each of them.
+- **Hold Select** on a book (Library or Browse Files) → **About this book** shows the book's description (its blurb), series, language and how far you have read. It is also in the reader menu under **More**. Up/Down page through a long description.
 - **Hold Select** on a book (Library or Browse Files) → **Add to Favourites**. Open **Favourites** from Home, or sort Library by Favourites.
 
 ---
