@@ -8330,6 +8330,15 @@ class SimulatorSmokeTest {
       case 0: {
         // A fresh state file has revision 0, so Home hands over to What's New on its own.
         if (!activityManager.isCurrentActivityNamed("ReleaseNotes")) {
+          if (!RELEASE_NOTES_SHOW_ON_FIRST_RUN) {
+            // InkyDinky keeps the notes in Settings only: Home must not open them, so open them here
+            // once Home has had time to (wrongly) do so, and check the rest of the flow as before.
+            if (++releaseNotesWait < 200) return;
+            if (!activityManager.isCurrentActivityNamed("Home")) fail("Home did not settle before What's New");
+            activityManager.pushActivity(std::make_unique<ReleaseNotesActivity>(renderer, mappedInputManager,
+                                                                                ReleaseNotesActivity::Mode::FirstRun));
+            return;
+          }
           if (++releaseNotesWait > 600) fail("What's New was not shown over Home on a fresh state");
           return;
         }

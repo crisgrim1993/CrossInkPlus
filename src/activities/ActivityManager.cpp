@@ -808,7 +808,8 @@ void ActivityManager::processPendingActivities() {
   // One-time What's New, only over Home so a wake into a book or a silent reboot into a network screen
   // never shows it. The flag is set when the screen actually enters, so a push that Home's own navigation
   // replaces before it applies is retried on the next visit to Home.
-  if (!releaseNotesShown && APP_STATE.releaseNotesSeen < RELEASE_NOTES_REVISION &&
+  // InkyDinky: the notes describe CrossInk 2.0, not this firmware, so they stay in Settings only.
+  if (RELEASE_NOTES_SHOW_ON_FIRST_RUN && !releaseNotesShown && APP_STATE.releaseNotesSeen < RELEASE_NOTES_REVISION &&
       pendingAction == PendingAction::None && currentActivity && currentActivity->isHomeActivity()) {
     if (auto notes =
             makeUniqueNoThrow<ReleaseNotesActivity>(renderer, mappedInput, ReleaseNotesActivity::Mode::FirstRun)) {

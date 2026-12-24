@@ -12,7 +12,7 @@
 | | What it does |
 |---|---|
 | **Rehab theme** | A Home screen laid out like a phone, over your book's faded cover: an analog clock and a reading widget, a grid of app icons with labels, and the four buttons in a dock. |
-| **Frames** | Decorative borders around Home on every theme, in black and white or four shades of grey. Every theme fits itself inside the frame. 14 frames included. |
+| **Frames** | Decorative borders around Home on every theme, in black and white or four shades of grey. Every theme fits itself inside the frame. 20 frames included. |
 | **Live theme picker** | Home itself becomes the preview: flick through themes and frames with your own book on screen. |
 | **Rehab sleep screen** | A lock-screen page (faded cover, title, reading widgets) as your sleep screen, inside your frame. |
 | **My Board** | Everything you keep while reading in one place: day streak, saved passages, your word list, every word you have looked up, bookmarks and clippings. |
@@ -92,7 +92,7 @@ A frame is a decorative border drawn around Home, on any theme. Each theme measu
 
 A number at the start of the name sets the order and is hidden: `03 Pearls.bmp` shows as **Pearls**.
 
-**Included:** six black-and-white originals (**Braid, Loops, Pearls, Greek Key, Lotus, Florets**) and eight four-tone winter frames (**Holly Garland, Snowy Pines, Fair Isle, Christmas Eve, Slim Holly, Slim Pines, Nordic Band, Mini Garland**).
+**Included:** six black-and-white originals (**Braid, Loops, Pearls, Greek Key, Lotus, Florets**), six engraved black-and-white scenes (**Lighthouse, Ex Libris, Night Library, Botanical, Art Nouveau, Celestial**) and eight four-tone winter frames (**Holly Garland, Snowy Pines, Fair Isle, Christmas Eve, Slim Holly, Slim Pines, Nordic Band, Mini Garland**).
 
 Four-tone frames appear in black and white first and gain their greys a moment later, once you stop pressing buttons.
 

@@ -10,7 +10,9 @@
 // First published notes revision (v1.6.1 had no notes).
 constexpr uint16_t RELEASE_NOTES_REVISION = 1;
 // Label shown in the header. Deliberately not CROSSINK_VERSION, so a patch build keeps the notes' label.
-constexpr char RELEASE_NOTES_VERSION[] = "2.0.0";
+// InkyDinky ships CrossInk 2.0's notes unchanged, so the label names their source.
+constexpr char RELEASE_NOTES_VERSION[] = "CrossInk 2.0";
+constexpr bool RELEASE_NOTES_SHOW_ON_FIRST_RUN = false;
 constexpr char RELEASE_NOTES_CHANGELOG_URL[] = "github.com/uxjulia/CrossInk/releases";
 
 constexpr size_t RELEASE_NOTES_MAX_PATH = 5;
